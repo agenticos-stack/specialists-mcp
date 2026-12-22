@@ -1,0 +1,49 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "hk.agenticos/specialists",
+  "title": "AgenticOS Specialists",
+  "description": "Run hired AI specialists, Tier 2 memory, and schedules (OAuth 2.1 HTTP, aosk_ API keys, + --demo stdio).",
+  "version": "1.0.0",
+  "websiteUrl": "https://docs.agenticos.hk/specialists-mcp/",
+  "repository": {
+    "url": "https://github.com/agenticos-stack/specialists-mcp",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://agenticos.hk/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.agenticos.hk/specialists"
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@agenticos-stack/specialists-mcp",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--demo",
+          "description": "Run local zero-signup Hong Kong specialists demo sandbox over stdio.",
+          "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--role",
+          "description": "Target a single specialist endpoint (https://mcp.agenticos.hk/r/<roleId>) when bridging via API key or OAuth.",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

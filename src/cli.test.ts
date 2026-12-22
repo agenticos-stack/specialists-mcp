@@ -1,0 +1,173 @@
+import { execFile } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  cliHelpText,
+  DEFAULT_SPECIALISTS_MCP_URL,
+  parseCliArgs,
+  resolveRemoteMcpUrl,
+} from "./cli.js";
+import { DEFAULT_API_KEY_ENV, resolveAuth } from "./oauth.js";
+import { startSpecialistsMcpRemoteStdio } from "./stdio.js";
+
+const execFileAsync = promisify(execFile);
+const DIST_CLI = resolve(new URL("..", import.meta.url).pathname, "dist", "cli.js");
+const originalApiKey = process.env[DEFAULT_API_KEY_ENV];
+
+afterEach(() => {
+  if (originalApiKey === undefined) delete process.env[DEFAULT_API_KEY_ENV];
+  else process.env[DEFAULT_API_KEY_ENV] = originalApiKey;
+});
+
+describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge", () => {
+  it("parses commands, --demo, --role, and --url flags", () => {
+    expect(parseCliArgs(["--demo"])).toMatchObject({
+      command: "serve",
+      demo: true,
+      url: DEFAULT_SPECIALISTS_MCP_URL,
+      explicitUrl: false,
+    });
+    expect(parseCliArgs(["--role", "quotation"])).toMatchObject({
+      command: "serve",
+      role: "quotation",
+      url: "https://mcp.agenticos.hk/r/quotation",
+      explicitUrl: false,
+    });
+    expect(parseCliArgs(["--role=meeting-scribe"])).toMatchObject({
+      role: "meeting-scribe",
+      url: "https://mcp.agenticos.hk/r/meeting-scribe",
+    });
+    expect(parseCliArgs(["login", "--role", "digital-marketer"])).toMatchObject({
+      command: "login",
+      role: "digital-marketer",
+      url: "https://mcp.agenticos.hk/r/digital-marketer",
+    });
+    expect(
+      parseCliArgs(["--role", "quotation", "--url=https://custom.example/mcp"]),
+    ).toMatchObject({
+      role: "quotation",
+      url: "https://custom.example/mcp",
+      explicitUrl: true,
+    });
+    expect(parseCliArgs(["status"])).toMatchObject({ command: "status" });
+    expect(parseCliArgs(["logout"])).toMatchObject({ command: "logout" });
+    expect(resolveRemoteMcpUrl({ role: "sales ops" })).toBe(
+      "https://mcp.agenticos.hk/r/sales%20ops",
+    );
+    expect(cliHelpText()).toContain("AGENTICOS_API_KEY");
+    expect(cliHelpText()).toContain("--role");
+  });
+
+  it("bridges AGENTICOS_API_KEY to /r/<roleId> and retries once on OAuth 401 after refresh", async () => {
+    process.env[DEFAULT_API_KEY_ENV] = "aosk_test_role_key";
+    const opts = parseCliArgs(["--role", "quotation"]);
+    const resolved = await resolveAuth({ resourceUrl: opts.url });
+    expect(resolved).toEqual({ token: "aosk_test_role_key", source: "api_key" });
+
+    // Verify API key bearer forwarding
+    const seenApiKeyReqs: Array<{ url: string; auth: string | null }> = [];
+    const linesApiKey: string[] = [];
+    const bridgeApiKey = startSpecialistsMcpRemoteStdio({
+      url: opts.url,
+      authProvider: async () => resolved,
+      writeLineFn: (line) => linesApiKey.push(line),
+      fetchFn: async (input, init) => {
+        const headers = new Headers(init?.headers);
+        seenApiKeyReqs.push({
+          url: String(input),
+          auth: headers.get("authorization"),
+        });
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { ok: true } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    });
+    try {
+      await bridgeApiKey.forwardLine(
+        JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+      );
+      expect(seenApiKeyReqs).toEqual([
+        {
+          url: "https://mcp.agenticos.hk/r/quotation",
+          auth: "Bearer aosk_test_role_key",
+        },
+      ]);
+      expect(JSON.parse(linesApiKey[0]!).result).toEqual({ ok: true });
+    } finally {
+      bridgeApiKey.close();
+    }
+
+    // Verify OAuth 401 refresh-and-retry
+    const seenOAuthAuth: Array<string | null> = [];
+    const linesOAuth: string[] = [];
+    let refreshedCount = 0;
+    const bridgeOAuth = startSpecialistsMcpRemoteStdio({
+      url: DEFAULT_SPECIALISTS_MCP_URL,
+      authProvider: async () => ({ token: "stale-at", source: "oauth" }),
+      refreshTokenProvider: async () => {
+        refreshedCount += 1;
+        return "fresh-at-after-401";
+      },
+      writeLineFn: (line) => linesOAuth.push(line),
+      fetchFn: async (_input, init) => {
+        const auth = new Headers(init?.headers).get("authorization");
+        seenOAuthAuth.push(auth);
+        if (auth === "Bearer stale-at") {
+          return new Response("Unauthorized", { status: 401 });
+        }
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 2, result: { retried: true } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    });
+    try {
+      await bridgeOAuth.forwardLine(
+        JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+      );
+      expect(refreshedCount).toBe(1);
+      expect(seenOAuthAuth).toEqual(["Bearer stale-at", "Bearer fresh-at-after-401"]);
+      expect(JSON.parse(linesOAuth[0]!).result).toEqual({ retried: true });
+    } finally {
+      bridgeOAuth.close();
+    }
+  });
+
+  it("reports status without leaking AGENTICOS_API_KEY and runs via symlinked bin wrapper", async () => {
+    process.env[DEFAULT_API_KEY_ENV] = "aosk_secret_should_not_print";
+    const { stdout: statusOut } = await execFileAsync("node", [
+      DIST_CLI,
+      "status",
+      "--role",
+      "quotation",
+    ]);
+    expect(statusOut).not.toContain("aosk_secret_should_not_print");
+    const statusJson = JSON.parse(statusOut) as {
+      resourceUrl: string;
+      role: string;
+      apiKeyConfigured: boolean;
+    };
+    expect(statusJson).toMatchObject({
+      resourceUrl: "https://mcp.agenticos.hk/r/quotation",
+      role: "quotation",
+      apiKeyConfigured: true,
+    });
+
+    const dir = mkdtempSync(join(tmpdir(), "specialists-mcp-bin-"));
+    try {
+      const linkPath = join(dir, "agenticos-specialists-mcp");
+      symlinkSync(DIST_CLI, linkPath);
+      const { stdout: helpOut } = await execFileAsync("node", [linkPath, "--help"]);
+      expect(helpOut).toContain("agenticos-specialists-mcp");
+      expect(helpOut).toContain("--demo");
+      const { stdout: verOut } = await execFileAsync("node", [linkPath, "--version"]);
+      expect(verOut.trim()).toBe("1.0.0");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

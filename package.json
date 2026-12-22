@@ -1,0 +1,77 @@
+{
+  "name": "@agenticos-stack/specialists-mcp",
+  "version": "1.0.0",
+  "mcpName": "hk.agenticos/specialists",
+  "description": "Official open-source MCP server, OAuth 2.1 PKCE / API-key bridge, and zero-signup --demo sandbox for AgenticOS Specialists",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://docs.agenticos.hk/specialists-mcp/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agenticos-stack/specialists-mcp.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bugs": {
+    "url": "https://github.com/agenticos-stack/specialists-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "agenticos",
+    "specialists",
+    "oauth2",
+    "pkce",
+    "api-key",
+    "streamable-http",
+    "stdio"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "agenticos-specialists-mcp": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./demo": {
+      "types": "./dist/demo.d.ts",
+      "default": "./dist/demo.js"
+    },
+    "./oauth": {
+      "types": "./dist/oauth.d.ts",
+      "default": "./dist/oauth.js"
+    },
+    "./stdio": {
+      "types": "./dist/stdio.d.ts",
+      "default": "./dist/stdio.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "server.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --maxWorkers=1 --no-file-parallelism",
+    "verify:readme": "node scripts/verify-readme-tools.mjs",
+    "prepublishOnly": "npm run build && npm test && npm run verify:readme"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.0"
+  }
+}
