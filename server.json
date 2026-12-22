@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "hk.agenticos/specialists",
   "title": "AgenticOS Specialists",
-  "description": "Run hired AI specialists, Tier 2 memory, and schedules (OAuth 2.1 HTTP, aosk_ API keys, + --demo stdio).",
+  "description": "Run hired AI specialists, shared memory, and schedules (OAuth 2.1 HTTP, aosk_ keys, --demo stdio).",
   "version": "1.0.0",
   "websiteUrl": "https://docs.agenticos.hk/specialists-mcp/",
   "repository": {
