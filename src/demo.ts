@@ -277,10 +277,23 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "list_specialists",
     {
-      description: "List available AgenticOS demo specialists (filter optionally by category).",
+      title: "List Available Specialists",
+      description:
+        "Browse the catalog of available AgenticOS demo specialists (filter optionally by category). Read-only. Returns specialist metadata such as role_id, name, category, and pricing_mode. Use list_my_agents instead to list only specialists already hired in the sandbox.",
       inputSchema: z.object({
-        category: z.string().optional(),
-        limit: z.number().int().min(1).max(100).optional(),
+        category: z
+          .string()
+          .optional()
+          .describe(
+            "Optional category slug or label to filter specialists (for example 'marketing', 'operations', or 'productivity'). Omit to list all categories.",
+          ),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("Maximum number of specialists to return (integer from 1 to 100)."),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
@@ -301,7 +314,9 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "list_my_agents",
     {
-      description: "List specialists currently hired in the local demo sandbox.",
+      title: "List Hired Agents",
+      description:
+        "List the specialists currently hired in the local demo sandbox. Returns role_id, pricing_mode, endpoint, and status for each hired agent. Use list_specialists instead to browse the full catalog including unhired specialists.",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
@@ -318,14 +333,28 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "hire_specialist",
     {
+      title: "Hire a Specialist",
       description:
-        "Activate a demo specialist entitlement pass (free_hire, per_task, per_hour, per_day, per_week, per_month).",
+        "Activate a simulated specialist entitlement pass (free_hire, per_task, per_hour, per_day, per_week, per_month) in the local --demo sandbox. No live charge occurs in demo mode; on live OAuth connections, users hire specialists from the AgenticOS Chat web app.",
       inputSchema: z.object({
-        role_id: z.string().min(1).max(100),
+        role_id: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe(
+            "Specialist role identifier from list_specialists (for example 'quotation' or 'digital-marketer').",
+          ),
         pricing_mode: z
           .enum(["free_hire", "per_task", "per_hour", "per_day", "per_week", "per_month"])
-          .optional(),
-        tasks_count: z.number().int().min(1).max(100).optional(),
+          .optional()
+          .describe("Optional pricing mode to simulate for the entitlement pass."),
+        tasks_count: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("Optional task pack count (1 to 100) when simulating a per_task specialist."),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
@@ -352,15 +381,46 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "call_specialist",
     {
+      title: "Call a Specialist",
       description:
-        "Ask or run a task on any demo specialist (returns a simulated reply and recorded run_id).",
+        "Send a prompt or task to any demo specialist. Returns a simulated reply and recorded run_id that can be polled via get_run_status. Pass the same thread_id to continue a conversation.",
       inputSchema: z.object({
-        role_id: z.string().min(1).max(100),
-        message: z.string().min(1).max(16_000),
-        thread_id: z.string().min(1).max(128).optional(),
-        wait_seconds: z.number().min(0.01).max(55).optional(),
-        model: z.string().min(1).max(120).optional(),
-        draft: z.boolean().optional(),
+        role_id: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe("Specialist role identifier from list_my_agents (for example 'quotation')."),
+        message: z
+          .string()
+          .min(1)
+          .max(16_000)
+          .describe(
+            "Task instructions, question, or context sent to the specialist (1 to 16,000 characters).",
+          ),
+        thread_id: z
+          .string()
+          .min(1)
+          .max(128)
+          .optional()
+          .describe("Optional conversation thread ID to continue multi-turn context."),
+        wait_seconds: z
+          .number()
+          .min(0.01)
+          .max(55)
+          .optional()
+          .describe(
+            "Optional maximum seconds to wait synchronously (0.01 to 55) on live endpoints before async fallback.",
+          ),
+        model: z
+          .string()
+          .min(1)
+          .max(120)
+          .optional()
+          .describe("Optional model override identifier on live endpoints."),
+        draft: z
+          .boolean()
+          .optional()
+          .describe("Optional flag for specialist owners to run the unpublished draft version."),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
@@ -392,9 +452,15 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "get_run_status",
     {
-      description: "Poll the status and deliverable summary of a demo specialist run by run_id.",
+      title: "Get Specialist Run Status",
+      description:
+        "Poll the current status and deliverable summary of a demo specialist run started by call_specialist. Read-only and idempotent.",
       inputSchema: z.object({
-        run_id: z.string().min(1).max(120),
+        run_id: z
+          .string()
+          .min(1)
+          .max(120)
+          .describe("Run identifier returned by a call_specialist response."),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
@@ -413,9 +479,17 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "list_skills",
     {
-      description: "List bundled skills and playbooks exposed by a demo specialist.",
+      title: "List Specialist Skills",
+      description:
+        "List the bundled skills and playbooks exposed by a specific demo specialist. Discover valid role_id values via list_specialists or list_my_agents.",
       inputSchema: z.object({
-        role_id: z.string().min(1).max(100),
+        role_id: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe(
+            "Specialist role identifier from list_specialists or list_my_agents (for example 'quotation').",
+          ),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
@@ -436,12 +510,34 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "memory_recall",
     {
-      description: "Recall persistent Tier 2 memories for a demo specialist.",
+      title: "Recall Specialist Memory",
+      description:
+        "Search and recall persistent Tier 2 memories saved for a demo specialist. Returns matching entries ordered by importance without modifying state.",
       inputSchema: z.object({
-        role_id: z.string().min(1).max(100),
-        scope_key: z.string().min(1).max(128).optional(),
-        query: z.string().min(1).max(200).optional(),
-        limit: z.number().int().min(1).max(50).optional(),
+        role_id: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe("Specialist role_id from list_my_agents (or 'shared' on live endpoints)."),
+        scope_key: z
+          .string()
+          .min(1)
+          .max(128)
+          .optional()
+          .describe("Optional namespace partition (such as a client or project slug)."),
+        query: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe("Optional keyword or phrase filter matched against keys and values."),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe("Maximum number of memory entries to return (integer from 1 to 50)."),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
@@ -469,13 +565,38 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "memory_store",
     {
-      description: "Store or update an in-memory Tier 2 memory entry for a demo specialist.",
+      title: "Store Specialist Memory",
+      description:
+        "Create or update (upsert) an in-memory Tier 2 memory entry for a demo specialist. Idempotent per (role_id, scope_key, memory_key): storing an existing key overwrites its value.",
       inputSchema: z.object({
-        role_id: z.string().min(1).max(100),
-        memory_key: z.string().min(1).max(160),
-        memory_value: z.string().min(1).max(4_000),
-        scope_key: z.string().min(1).max(128).optional(),
-        importance: z.number().int().min(1).max(100).optional(),
+        role_id: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe("Specialist role_id from list_my_agents (or 'shared' on live endpoints)."),
+        memory_key: z
+          .string()
+          .min(1)
+          .max(160)
+          .describe("Stable key identifying the memory entry; reused keys overwrite values."),
+        memory_value: z
+          .string()
+          .min(1)
+          .max(4_000)
+          .describe("Content to persist for future specialist turns (1 to 4,000 characters)."),
+        scope_key: z
+          .string()
+          .min(1)
+          .max(128)
+          .optional()
+          .describe("Optional namespace partition. Defaults to 'default'."),
+        importance: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("Optional priority weight from 1 (low) to 100 (critical)."),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
@@ -506,11 +627,26 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "memory_delete",
     {
-      description: "Delete an in-memory Tier 2 memory entry for a demo specialist.",
+      title: "Delete Specialist Memory",
+      description:
+        "Permanently delete an in-memory Tier 2 memory entry for a demo specialist. Destructive and irreversible, though idempotent if the key is already absent.",
       inputSchema: z.object({
-        role_id: z.string().min(1).max(100),
-        memory_key: z.string().min(1).max(160),
-        scope_key: z.string().min(1).max(128).optional(),
+        role_id: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe("Specialist role_id from list_my_agents (or 'shared' on live endpoints)."),
+        memory_key: z
+          .string()
+          .min(1)
+          .max(160)
+          .describe("Exact memory_key of the entry to permanently delete."),
+        scope_key: z
+          .string()
+          .min(1)
+          .max(128)
+          .optional()
+          .describe("Optional namespace partition where the memory was stored."),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
@@ -532,9 +668,16 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "list_schedules",
     {
-      description: "List reminders and recurring runs across demo specialists (or filter by role_id).",
+      title: "List Specialist Schedules",
+      description:
+        "List reminders and recurring autonomous runs across demo specialists, or filter to a single role_id. Read-only and returns schedule IDs, status, and cadence.",
       inputSchema: z.object({
-        role_id: z.string().min(1).max(100).optional(),
+        role_id: z
+          .string()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("Optional specialist role_id to filter schedules."),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
@@ -554,16 +697,51 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "create_schedule",
     {
-      description: "Create a reminder or recurring scheduled run for a demo specialist.",
+      title: "Create Specialist Schedule",
+      description:
+        "Create a one-off or recurring schedule for a demo specialist. Choose kind 'reminder' (0 LLM tokens) or 'autonomous_run' (executes autonomously using Chat credits on live endpoints).",
       inputSchema: z.object({
-        role_id: z.string().min(1).max(100),
-        title: z.string().min(1).max(120),
-        prompt: z.string().min(1).max(500),
-        kind: z.enum(["reminder", "autonomous_run"]).optional(),
-        schedule_spec: z.string().min(1).max(120),
-        utc_offset_minutes: z.number().int().min(-720).max(840).optional(),
-        delivery_channel: z.enum(["in_app", "email", "both"]).optional(),
-        notify_only_on_change: z.boolean().optional(),
+        role_id: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe("Specialist role_id from list_my_agents that owns this schedule."),
+        title: z
+          .string()
+          .min(1)
+          .max(120)
+          .describe("Short display label for the schedule (1 to 120 characters)."),
+        prompt: z
+          .string()
+          .min(1)
+          .max(500)
+          .describe("Reminder message or task instruction (1 to 500 characters)."),
+        kind: z
+          .enum(["reminder", "autonomous_run"])
+          .optional()
+          .describe("Defaults to 'reminder' (0 LLM tokens)."),
+        schedule_spec: z
+          .string()
+          .min(1)
+          .max(120)
+          .describe(
+            "Schedule expression: 'once:YYYY-MM-DDTHH:mm', 'every_hours:<1-168>', 'daily HH:MM', or 'weekly mon,thu HH:MM'.",
+          ),
+        utc_offset_minutes: z
+          .number()
+          .int()
+          .min(-720)
+          .max(840)
+          .optional()
+          .describe("Timezone offset in minutes from UTC (-720 to 840). Defaults to 480 (UTC+8)."),
+        delivery_channel: z
+          .enum(["in_app", "email", "both"])
+          .optional()
+          .describe("Where outputs are delivered: 'in_app' (default), 'email', or 'both'."),
+        notify_only_on_change: z
+          .boolean()
+          .optional()
+          .describe("When true, suppresses notifications if output has not changed materially."),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
@@ -593,19 +771,60 @@ export function createSpecialistsDemoMcpServer(options?: {
   server.registerTool(
     "update_schedule",
     {
-      description: "Pause, resume, edit, or delete an existing demo specialist schedule.",
+      title: "Update or Delete Specialist Schedule",
+      description:
+        "Pause, resume, edit, or permanently delete an existing demo specialist schedule. Marked destructive because action 'delete' permanently removes the schedule.",
       inputSchema: z.object({
-        role_id: z.string().min(1).max(100),
-        schedule_id: z.string().min(1).max(120),
-        action: z.enum(["pause", "resume", "edit", "delete"]),
-        title: z.string().min(1).max(120).optional(),
-        prompt: z.string().min(1).max(500).optional(),
-        schedule_spec: z.string().min(1).max(120).optional(),
-        utc_offset_minutes: z.number().int().min(-720).max(840).optional(),
-        delivery_channel: z.enum(["in_app", "email", "both"]).optional(),
-        notify_only_on_change: z.boolean().optional(),
+        role_id: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe("Specialist role_id that owns the schedule."),
+        schedule_id: z
+          .string()
+          .min(1)
+          .max(120)
+          .describe("Schedule identifier returned by list_schedules or create_schedule."),
+        action: z
+          .enum(["pause", "resume", "edit", "delete"])
+          .describe(
+            "Operation to perform: 'pause', 'resume', 'edit', or 'delete' (permanently removes the schedule).",
+          ),
+        title: z
+          .string()
+          .min(1)
+          .max(120)
+          .optional()
+          .describe("Optional new display title when action is 'edit'."),
+        prompt: z
+          .string()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe("Optional new reminder text or task prompt when action is 'edit'."),
+        schedule_spec: z
+          .string()
+          .min(1)
+          .max(120)
+          .optional()
+          .describe("Optional new schedule expression when action is 'edit'."),
+        utc_offset_minutes: z
+          .number()
+          .int()
+          .min(-720)
+          .max(840)
+          .optional()
+          .describe("Optional new UTC timezone offset in minutes (-720 to 840)."),
+        delivery_channel: z
+          .enum(["in_app", "email", "both"])
+          .optional()
+          .describe("Optional new delivery channel when action is 'edit'."),
+        notify_only_on_change: z
+          .boolean()
+          .optional()
+          .describe("Optional flag to notify only on material output changes."),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async (input) => {
       const spec = findSpecialist(state, input.role_id);
