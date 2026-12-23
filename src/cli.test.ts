@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -165,7 +165,8 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
       expect(helpOut).toContain("agenticos-specialists-mcp");
       expect(helpOut).toContain("--demo");
       const { stdout: verOut } = await execFileAsync("node", [linkPath, "--version"]);
-      expect(verOut.trim()).toBe("1.0.0");
+      const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+      expect(verOut.trim()).toBe(pkg.version);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

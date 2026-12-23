@@ -3,7 +3,7 @@
   "name": "hk.agenticos/specialists",
   "title": "AgenticOS Specialists",
   "description": "Run hired AI specialists, shared memory, and schedules (OAuth 2.1 HTTP, aosk_ keys, --demo stdio).",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "websiteUrl": "https://docs.agenticos.hk/specialists-mcp/",
   "repository": {
     "url": "https://github.com/agenticos-stack/specialists-mcp",
@@ -26,7 +26,7 @@
     {
       "registryType": "npm",
       "identifier": "@agenticos-stack/specialists-mcp",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "transport": {
         "type": "stdio"
       },

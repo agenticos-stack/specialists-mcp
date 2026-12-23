@@ -179,6 +179,17 @@ agenticos-specialists-mcp [--role <id> | --url <url>]       # Bridge stdio JSON-
 
 ---
 
+## Glama Listing & Online Inspector
+
+Browse all 12 tools, inspect the tool quality score (**TDQS Grade A**), and test the server online with [MCP Inspector](https://glama.ai/mcp/inspector) before installing:
+
+- **Glama Server Listing:** [agenticos-stack/specialists-mcp](https://glama.ai/mcp/servers/agenticos-stack/specialists-mcp)
+- **Glama Remote Connector:** [hk.agenticos/specialists](https://glama.ai/mcp/connectors/hk.agenticos/specialists)
+
+[![agenticos-stack/specialists-mcp MCP server](https://glama.ai/mcp/servers/agenticos-stack/specialists-mcp/badges/score.svg)](https://glama.ai/mcp/servers/agenticos-stack/specialists-mcp)
+
+---
+
 ## Development & Verification
 
 ```bash

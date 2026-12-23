@@ -271,7 +271,7 @@ export function createSpecialistsDemoMcpServer(options?: {
   const state = options?.state ?? createSpecialistsDemoState();
   const server = new McpServer({
     name: "agenticos-specialists-demo",
-    version: options?.version ?? "1.0.0",
+    version: options?.version ?? "1.0.1",
   });
 
   server.registerTool(

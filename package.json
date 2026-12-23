@@ -1,6 +1,6 @@
 {
   "name": "@agenticos-stack/specialists-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "mcpName": "hk.agenticos/specialists",
   "description": "Official open-source MCP server, OAuth 2.1 PKCE / API-key bridge, and zero-signup --demo sandbox for AgenticOS Specialists",
   "type": "module",
@@ -31,7 +31,7 @@
     "node": ">=22.12.0"
   },
   "bin": {
-    "agenticos-specialists-mcp": "./dist/cli.js"
+    "agenticos-specialists-mcp": "dist/cli.js"
   },
   "exports": {
     ".": {
