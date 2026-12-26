@@ -7,8 +7,10 @@ Connect **Claude**, **ChatGPT**, **Cursor**, **OpenAI Codex CLI**, **Grok**, or 
 - **Hub Endpoint (Streamable HTTP + OAuth 2.1 + PKCE):** `https://mcp.agenticos.hk/specialists`
 - **Single-Specialist Endpoint:** `https://mcp.agenticos.hk/r/<roleId>`
 - **Official MCP Registry:** `hk.agenticos/specialists`
+- **Product & Setup Guide:** https://agenticos.hk/en/mcp/
+- **AI Agent Setup Skill (`skill.md`):** https://agenticos.hk/mcp/skill.md
 - **Documentation:** https://docs.agenticos.hk/specialists-mcp/
-- **Companion Repo (Workspace / Tasks / SOP Wiki / Apps):** [`agenticos-stack/workspace-mcp`](https://github.com/agenticos-stack/workspace-mcp)
+- **Companion Repo (Enterprise Workspace MCP — Tasks / `if_rev` SOP Wiki / WABA / `@guard`):** [`agenticos-stack/workspace-mcp`](https://github.com/agenticos-stack/workspace-mcp) ([Enterprise Overview](https://agenticos.hk/en/enterprise/#workspace-mcp))
 
 ---
 
