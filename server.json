@@ -3,7 +3,7 @@
   "name": "hk.agenticos/specialists",
   "title": "AgenticOS Specialists",
   "description": "100+ bilingual AI specialists, memory & schedules via zero-key OAuth 2.1, /r/<slug> & --demo.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "websiteUrl": "https://agenticos.hk/en/mcp/",
   "repository": {
     "url": "https://github.com/agenticos-stack/specialists-mcp",
@@ -26,7 +26,7 @@
     {
       "registryType": "npm",
       "identifier": "@agenticos-stack/specialists-mcp",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "transport": {
         "type": "stdio"
       },

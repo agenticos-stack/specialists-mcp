@@ -10,7 +10,7 @@ export type DemoStdioOptions = {
 export function startSpecialistsMcpDemoStdio(options?: DemoStdioOptions): StdioServerHandle {
   return serveStdio(() =>
     createSpecialistsDemoMcpServer({
-      version: options?.version ?? "1.0.1",
+      version: options?.version ?? "1.0.2",
     }),
   );
 }
