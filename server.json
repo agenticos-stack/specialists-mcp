@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "hk.agenticos/specialists",
   "title": "AgenticOS Specialists",
-  "description": "100+ bilingual AI specialists, SEP-2640 skills & authoring via OAuth 2.1, /r/<slug> & --demo.",
-  "version": "1.1.0",
+  "description": "100+ bilingual AI specialists, 4-layer SEP-2640 skills & /author via OAuth 2.1, /r/<slug> & --demo.",
+  "version": "1.2.0",
   "websiteUrl": "https://agenticos.hk/en/mcp/",
   "repository": {
     "url": "https://github.com/agenticos-stack/specialists-mcp",
@@ -26,7 +26,7 @@
     {
       "registryType": "npm",
       "identifier": "@agenticos-stack/specialists-mcp",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "transport": {
         "type": "stdio"
       },
@@ -34,13 +34,19 @@
         {
           "type": "named",
           "name": "--demo",
-          "description": "Run local zero-signup Hong Kong specialists demo sandbox over stdio.",
+          "description": "Run local zero-signup Hong Kong specialists demo sandbox (with 4-layer Skills over MCP) over stdio.",
           "isRequired": false
         },
         {
           "type": "named",
           "name": "--role",
-          "description": "Target a single specialist endpoint (https://mcp.agenticos.hk/r/<roleId>) when bridging via API key or OAuth.",
+          "description": "Target a single specialist endpoint (https://mcp.agenticos.hk/r/<roleId>) via OAuth 2.1 or API key.",
+          "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--author",
+          "description": "Target the dedicated Specialist Authoring endpoint (https://mcp.agenticos.hk/author) via OAuth 2.1.",
           "isRequired": false
         }
       ]

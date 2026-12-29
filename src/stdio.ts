@@ -10,7 +10,7 @@ export type DemoStdioOptions = {
 export function startSpecialistsMcpDemoStdio(options?: DemoStdioOptions): StdioServerHandle {
   return serveStdio(() =>
     createSpecialistsDemoMcpServer({
-      version: options?.version ?? "1.1.0",
+      version: options?.version ?? "1.2.0",
     }),
   );
 }
@@ -91,8 +91,8 @@ async function emitStreamableHttpResponse(
 
 /**
  * Bridge line-delimited JSON-RPC over stdin/stdout to a remote Streamable HTTP
- * AgenticOS Specialists MCP endpoint (`https://mcp.agenticos.hk/specialists` or
- * `https://mcp.agenticos.hk/r/<roleId>`).
+ * AgenticOS Specialists MCP endpoint (`https://mcp.agenticos.hk/specialists`,
+ * `https://mcp.agenticos.hk/r/<roleId>`, or `https://mcp.agenticos.hk/author`).
  *
  * Supports:
  * - OAuth 2.1 Bearer tokens with auto-refresh before expiry and one retry on HTTP 401
