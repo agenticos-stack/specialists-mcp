@@ -42,8 +42,31 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
     });
     expect(parseCliArgs(["login", "--role", "digital-marketer"])).toMatchObject({
       command: "login",
+      author: false,
       role: "digital-marketer",
       url: "https://mcp.agenticos.hk/r/digital-marketer",
+    });
+    expect(parseCliArgs(["login", "--author"])).toMatchObject({
+      command: "login",
+      author: true,
+      url: DEFAULT_SPECIALISTS_MCP_URL,
+    });
+    expect(
+      parseCliArgs([
+        "login",
+        "--scopes",
+        "specialists.read,specialists.author.read",
+        "--scopes=specialists.author.write specialists.author.test",
+      ]),
+    ).toMatchObject({
+      command: "login",
+      author: false,
+      scopes: [
+        "specialists.read",
+        "specialists.author.read",
+        "specialists.author.write",
+        "specialists.author.test",
+      ],
     });
     expect(
       parseCliArgs(["--role", "quotation", "--url=https://custom.example/mcp"]),
@@ -59,6 +82,8 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
     );
     expect(cliHelpText()).toContain("AGENTICOS_API_KEY");
     expect(cliHelpText()).toContain("--role");
+    expect(cliHelpText()).toContain("--author");
+    expect(cliHelpText()).toContain("--scopes");
   });
 
   it("bridges AGENTICOS_API_KEY to /r/<roleId> and retries once on OAuth 401 after refresh", async () => {
@@ -167,6 +192,9 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
       const { stdout: verOut } = await execFileAsync("node", [linkPath, "--version"]);
       const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
       expect(verOut.trim()).toBe(pkg.version);
+      await expect(
+        execFileAsync("node", [linkPath, "login", "--author", "--role", "quotation"]),
+      ).rejects.toThrow(/only supported on the Hub endpoint/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
