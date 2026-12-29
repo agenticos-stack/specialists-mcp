@@ -19,6 +19,19 @@ export const DEFAULT_SPECIALISTS_SCOPES = [
   "memory.write",
 ] as const;
 
+/**
+ * Opt-in Hub-only scopes for authoring, validating, testing, and previewing
+ * owned specialist drafts on `https://mcp.agenticos.hk/specialists`.
+ *
+ * Intentionally excluded from default consumer logins unless requested via
+ * `includeAuthorScopes: true` (`--author`) or explicit `scopes` (`--scopes`).
+ */
+export const SPECIALIST_AUTHOR_SCOPES = [
+  "specialists.author.read",
+  "specialists.author.write",
+  "specialists.author.test",
+] as const;
+
 export const DEFAULT_API_KEY_ENV = "AGENTICOS_API_KEY";
 
 export type ProtectedResourceMetadata = {
@@ -70,6 +83,39 @@ export function filterScopesWithoutOfflineAccess(scopes: readonly string[]): str
     out.push(scope);
   }
   return out;
+}
+
+/** True when a scope grants Hub specialist authoring access (`specialists.author.*`). */
+export function isSpecialistAuthorScope(scope: string): boolean {
+  return scope.trim().startsWith("specialists.author.");
+}
+
+/**
+ * Resolve the OAuth scope list to request during login:
+ * - Always strips `offline_access`.
+ * - Keeps default consumer logins least-privilege by stripping `specialists.author.*`
+ *   from discovered `scopes_supported` unless `includeAuthorScopes` is true or
+ *   `explicitScopes` is supplied.
+ */
+export function resolveRequestedSpecialistsScopes(options: {
+  explicitScopes?: readonly string[] | undefined;
+  discoveredScopes?: readonly string[] | undefined;
+  includeAuthorScopes?: boolean | undefined;
+}): string[] {
+  if (options.explicitScopes && options.explicitScopes.length > 0) {
+    const combined = options.includeAuthorScopes
+      ? [...options.explicitScopes, ...SPECIALIST_AUTHOR_SCOPES]
+      : options.explicitScopes;
+    return filterScopesWithoutOfflineAccess(combined);
+  }
+  const base = options.discoveredScopes ?? DEFAULT_SPECIALISTS_SCOPES;
+  if (options.includeAuthorScopes) {
+    return filterScopesWithoutOfflineAccess([...base, ...SPECIALIST_AUTHOR_SCOPES]);
+  }
+  const consumerOnly = filterScopesWithoutOfflineAccess(base).filter(
+    (scope) => !isSpecialistAuthorScope(scope),
+  );
+  return consumerOnly.length > 0 ? consumerOnly : [...DEFAULT_SPECIALISTS_SCOPES];
 }
 
 export function generatePkcePair(): { verifier: string; challenge: string; method: "S256" } {
@@ -239,6 +285,7 @@ async function waitForLoopbackCallback(): Promise<{
 export async function loginSpecialistsMcpOAuth(options: {
   resourceUrl: string;
   scopes?: readonly string[] | undefined;
+  includeAuthorScopes?: boolean | undefined;
   credentialPath?: string | undefined;
   fetchFn?: typeof fetch | undefined;
   openUrlFn?: ((url: string) => void) | undefined;
@@ -273,9 +320,11 @@ export async function loginSpecialistsMcpOAuth(options: {
 
     const pkce = generatePkcePair();
     const state = base64UrlEncode(randomBytes(16));
-    const rawScopes =
-      options.scopes ?? resourceMeta.scopes_supported ?? DEFAULT_SPECIALISTS_SCOPES;
-    const scopes = filterScopesWithoutOfflineAccess(rawScopes);
+    const scopes = resolveRequestedSpecialistsScopes({
+      explicitScopes: options.scopes,
+      discoveredScopes: resourceMeta.scopes_supported,
+      includeAuthorScopes: options.includeAuthorScopes,
+    });
 
     const authUrl = new URL(asMeta.authorization_endpoint);
     authUrl.searchParams.set("response_type", "code");

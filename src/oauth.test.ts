@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_API_KEY_ENV,
+  DEFAULT_SPECIALISTS_SCOPES,
+  SPECIALIST_AUTHOR_SCOPES,
   discoverProtectedResourceMetadata,
   filterScopesWithoutOfflineAccess,
   generatePkcePair,
@@ -12,6 +14,7 @@ import {
   refreshStoredAccessToken,
   removeStoredCredential,
   resolveAuth,
+  resolveRequestedSpecialistsScopes,
   saveStoredCredential,
 } from "./oauth.js";
 
@@ -228,5 +231,142 @@ describe("OAuth 2.1 PKCE, RFC 9728 discovery, and mcp_rt_ renewal", () => {
 
     removeStoredCredential(resourceUrl, storePath);
     expect(loadStoredCredentials(storePath)).toEqual({});
+  });
+
+  it("keeps default consumer logins free of specialists.author.* and opts in cleanly via includeAuthorScopes or explicit scopes", async () => {
+    expect(DEFAULT_SPECIALISTS_SCOPES).toEqual([
+      "specialists.read",
+      "specialists.run",
+      "memory.read",
+      "memory.write",
+    ]);
+    expect(SPECIALIST_AUTHOR_SCOPES).toEqual([
+      "specialists.author.read",
+      "specialists.author.write",
+      "specialists.author.test",
+    ]);
+
+    const discovered = [
+      "specialists.read",
+      "specialists.run",
+      "memory.read",
+      "memory.write",
+      "schedules.read",
+      "schedules.write",
+      "specialists.author.read",
+      "specialists.author.write",
+      "specialists.author.test",
+      "offline_access",
+    ];
+
+    expect(resolveRequestedSpecialistsScopes({ discoveredScopes: discovered })).toEqual([
+      "specialists.read",
+      "specialists.run",
+      "memory.read",
+      "memory.write",
+      "schedules.read",
+      "schedules.write",
+    ]);
+    expect(
+      resolveRequestedSpecialistsScopes({
+        discoveredScopes: discovered,
+        includeAuthorScopes: true,
+      }),
+    ).toEqual([
+      "specialists.read",
+      "specialists.run",
+      "memory.read",
+      "memory.write",
+      "schedules.read",
+      "schedules.write",
+      "specialists.author.read",
+      "specialists.author.write",
+      "specialists.author.test",
+    ]);
+    expect(
+      resolveRequestedSpecialistsScopes({
+        discoveredScopes: discovered,
+        explicitScopes: ["specialists.read", "specialists.author.read", "offline_access"],
+      }),
+    ).toEqual(["specialists.read", "specialists.author.read"]);
+
+    // Verify end-to-end login with discovered author scopes excludes them by default and includes them on opt-in.
+    const dir = mkdtempSync(join(tmpdir(), "spec-mcp-author-optin-"));
+    tempDirs.push(dir);
+    const storePath = join(dir, "credentials.json");
+
+    const requestedScopeLists: string[][] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url === "https://mcp.example.test/specialists") {
+        return new Response("Unauthorized", {
+          status: 401,
+          headers: {
+            "www-authenticate":
+              'Bearer resource_metadata="https://mcp.example.test/.well-known/oauth-protected-resource/specialists"',
+          },
+        });
+      }
+      if (url === "https://mcp.example.test/.well-known/oauth-protected-resource/specialists") {
+        return new Response(
+          JSON.stringify({
+            resource: "https://mcp.example.test/specialists",
+            authorization_servers: ["https://api.example.test/oauth"],
+            scopes_supported: discovered,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === "https://api.example.test/oauth/.well-known/oauth-authorization-server") {
+        return new Response(
+          JSON.stringify({
+            issuer: "https://api.example.test/oauth",
+            authorization_endpoint: "https://api.example.test/oauth/authorize",
+            token_endpoint: "https://api.example.test/oauth/token",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === "https://api.example.test/oauth/token") {
+        return new Response(
+          JSON.stringify({ access_token: "at_optin", expires_in: 900 }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    };
+
+    const autoCallback = (authUrlStr: string) => {
+      const authUrl = new URL(authUrlStr);
+      requestedScopeLists.push((authUrl.searchParams.get("scope") ?? "").split(" "));
+      const redirectUri = authUrl.searchParams.get("redirect_uri")!;
+      const state = authUrl.searchParams.get("state")!;
+      void fetch(`${redirectUri}?code=code_ok&state=${encodeURIComponent(state)}`);
+    };
+
+    await loginSpecialistsMcpOAuth({
+      resourceUrl: "https://mcp.example.test/specialists",
+      credentialPath: storePath,
+      fetchFn: mockFetch,
+      openUrlFn: autoCallback,
+    });
+    await loginSpecialistsMcpOAuth({
+      resourceUrl: "https://mcp.example.test/specialists",
+      includeAuthorScopes: true,
+      credentialPath: storePath,
+      fetchFn: mockFetch,
+      openUrlFn: autoCallback,
+    });
+
+    expect(requestedScopeLists[0]).not.toContain("specialists.author.read");
+    expect(requestedScopeLists[0]).not.toContain("offline_access");
+    expect(requestedScopeLists[1]).toEqual(
+      expect.arrayContaining([
+        "specialists.author.read",
+        "specialists.author.write",
+        "specialists.author.test",
+      ]),
+    );
+    expect(requestedScopeLists[1]).not.toContain("offline_access");
   });
 });

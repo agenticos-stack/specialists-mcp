@@ -34,6 +34,8 @@ export type CliCommand = "serve" | "login" | "logout" | "status";
 export type CliOptions = {
   command: CliCommand;
   demo: boolean;
+  author: boolean;
+  scopes?: string[] | undefined;
   role?: string | undefined;
   url: string;
   explicitUrl: boolean;
@@ -55,9 +57,18 @@ export function resolveRemoteMcpUrl(options: {
   return DEFAULT_SPECIALISTS_MCP_URL;
 }
 
+function parseScopesArg(raw: string): string[] {
+  return raw
+    .split(/[\s,]+/)
+    .map((scope) => scope.trim())
+    .filter(Boolean);
+}
+
 export function parseCliArgs(argv: readonly string[]): CliOptions {
   let command: CliCommand = "serve";
   let demo = false;
+  let author = false;
+  let scopes: string[] | undefined;
   let role: string | undefined;
   let explicitUrlValue: string | undefined;
   let help = false;
@@ -70,9 +81,15 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
       continue;
     }
     if (arg === "--demo") demo = true;
+    else if (arg === "--author") author = true;
     else if (arg === "--help" || arg === "-h") help = true;
     else if (arg === "--version" || arg === "-v") version = true;
-    else if (arg === "--role" && argv[i + 1]) {
+    else if (arg === "--scopes" && argv[i + 1]) {
+      scopes = [...(scopes ?? []), ...parseScopesArg(argv[i + 1]!)];
+      i += 1;
+    } else if (arg.startsWith("--scopes=")) {
+      scopes = [...(scopes ?? []), ...parseScopesArg(arg.slice("--scopes=".length))];
+    } else if (arg === "--role" && argv[i + 1]) {
       role = argv[i + 1]!;
       i += 1;
     } else if (arg.startsWith("--role=")) {
@@ -88,6 +105,8 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
   return {
     command,
     demo,
+    author,
+    ...(scopes && scopes.length > 0 ? { scopes } : {}),
     ...(role !== undefined ? { role } : {}),
     url: resolveRemoteMcpUrl({ url: explicitUrlValue, role }),
     explicitUrl: Boolean(explicitUrlValue?.trim()),
@@ -101,17 +120,20 @@ export function cliHelpText(): string {
     "agenticos-specialists-mcp — Official AgenticOS Specialists MCP Server & CLI",
     "",
     "Usage:",
-    "  agenticos-specialists-mcp --demo                          Run local no-signup HK sandbox over stdio",
-    "  agenticos-specialists-mcp login [--role <id> | --url <u>] Authenticate via OAuth 2.1 + PKCE",
-    "  agenticos-specialists-mcp status [--role <id> | --url <u>] Inspect auth & credential status",
-    "  agenticos-specialists-mcp logout [--role <id> | --url <u>] Remove saved OAuth credentials",
-    "  agenticos-specialists-mcp [--role <id> | --url <u>]       Bridge stdio JSON-RPC to Streamable HTTP",
+    "  agenticos-specialists-mcp --demo                                        Run local no-signup HK sandbox over stdio",
+    "  agenticos-specialists-mcp login [--author] [--scopes <list>] [--role <id> | --url <u>]",
+    "                                                                          Authenticate via OAuth 2.1 + PKCE",
+    "  agenticos-specialists-mcp status [--role <id> | --url <u>]              Inspect auth & credential status",
+    "  agenticos-specialists-mcp logout [--role <id> | --url <u>]              Remove saved OAuth credentials",
+    "  agenticos-specialists-mcp [--role <id> | --url <u>]                     Bridge stdio JSON-RPC to Streamable HTTP",
     "",
     "Environment:",
     `  ${DEFAULT_API_KEY_ENV}             Optional aosk_... API key for headless/CI or single-role access`,
     "",
     "Options:",
     "  --demo                    Start the in-memory HK specialists sandbox (no token required)",
+    "  --author                  Opt in to Hub specialist authoring scopes (specialists.author.*) during login",
+    "  --scopes <list>           Explicit comma- or space-separated OAuth scopes to request during login",
     `  --role <roleId>           Target single specialist (${DEFAULT_SPECIALISTS_ROLE_BASE_URL}/<roleId>)`,
     `  --url <url>               Remote Streamable HTTP endpoint (default: ${DEFAULT_SPECIALISTS_MCP_URL})`,
     "  -h, --help                Show help",
@@ -130,7 +152,16 @@ async function main(): Promise<void> {
     return;
   }
   if (opts.command === "login") {
-    const stored = await loginSpecialistsMcpOAuth({ resourceUrl: opts.url });
+    if (opts.author && opts.role && !opts.explicitUrl) {
+      throw new Error(
+        `--author is only supported on the Hub endpoint (${DEFAULT_SPECIALISTS_MCP_URL}), not single-specialist --role endpoints.`,
+      );
+    }
+    const stored = await loginSpecialistsMcpOAuth({
+      resourceUrl: opts.url,
+      scopes: opts.scopes,
+      includeAuthorScopes: opts.author,
+    });
     process.stdout.write(
       `Authenticated to ${stored.resourceUrl} (scopes: ${stored.scope ?? "granted"}).\n`,
     );
