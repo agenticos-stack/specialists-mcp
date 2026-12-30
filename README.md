@@ -2,10 +2,11 @@
 
 Official open-source Model Context Protocol (MCP) server, OAuth 2.1 + PKCE / API-key stdio bridge, and zero-signup local `--demo` sandbox for **AgenticOS Specialists**.
 
-Connect **Claude**, **ChatGPT**, **Cursor**, **OpenAI Codex CLI**, **Grok**, or any MCP client to your hired Hong Kong & global AI specialists, Tier 2 persistent memory, SEP-2640 bundled skills & workflow prompts, scheduled reminders/runs, and opt-in specialist authoring.
+Connect **Claude**, **ChatGPT**, **Cursor**, **OpenAI Codex CLI**, **Grok**, or any MCP client to your hired Hong Kong & global AI specialists, Tier 2 persistent memory, **4-layer Skills over MCP** (instructions, progressive-disclosure `list_skills`/`get_skill`, MCP resources & prompts, and SEP-2640), scheduled reminders/runs, bundled specialist functions, Linked WhatsApp workflows, and dedicated specialist authoring.
 
-- **Hub Endpoint (Streamable HTTP + OAuth 2.1 + PKCE):** `https://mcp.agenticos.hk/specialists`
-- **Single-Specialist Endpoint:** `https://mcp.agenticos.hk/r/<roleId>`
+- **Canonical Consumer Hub Endpoint (OAuth 2.1 + PKCE):** `https://mcp.agenticos.hk/specialists`
+- **Canonical Single-Specialist Endpoint (OAuth 2.1 + PKCE or `aosk_` API key):** `https://mcp.agenticos.hk/r/<roleId>` *(compatibility proxy: `https://chat.agenticos.hk/r/<roleId>`)*
+- **Canonical Authoring Endpoint (OAuth 2.1 + PKCE, `--author`):** `https://mcp.agenticos.hk/author`
 - **Official MCP Registry:** `hk.agenticos/specialists`
 - **Product & Setup Guide:** https://agenticos.hk/en/mcp/
 - **AI Agent Setup Skill (`skill.md`):** https://agenticos.hk/mcp/skill.md
@@ -16,7 +17,7 @@ Connect **Claude**, **ChatGPT**, **Cursor**, **OpenAI Codex CLI**, **Grok**, or 
 
 ## Try Immediately Without an Account (`--demo` Sandbox)
 
-Run 3 sample Hong Kong specialists (`quotation`, `meeting-scribe`, `digital-marketer`) and all 12 Hub tools in memory over real stdio JSON-RPC — zero signup, zero API keys, zero network calls:
+Run 3 sample Hong Kong specialists (`quotation`, `meeting-scribe`, `digital-marketer`), all **13 demo tools**, and **all 4 layers of Skills over MCP** (`instructions`, metadata-only `list_skills` + progressive-disclosure `get_skill`, `skill://` `resources/*` + `prompts/*`, and SEP-2640 `skills/list` + `skills/get`) in memory over real stdio JSON-RPC — zero signup, zero API keys, zero network calls:
 
 ```bash
 npx -y @agenticos-stack/specialists-mcp --demo
@@ -37,13 +38,29 @@ Or add to Claude Desktop / Cursor / Codex (`mcp.json`):
 
 ---
 
+## 3 Canonical Endpoints
+
+| Endpoint | CLI Flag | Auth | Purpose |
+| --- | --- | --- | --- |
+| `https://mcp.agenticos.hk/specialists` | *(default)* | OAuth 2.1 + PKCE (or unrestricted `aosk_`) | Consumer Hub: discover & hire specialists, onboarding/top-ups (`get_account_status`, `create_topup_checkout_link`), call any hired specialist, manage memory/schedules, and inspect/call exposed bundled functions (`list_specialist_functions`, `call_specialist_function`). |
+| `https://mcp.agenticos.hk/r/<roleId>` | `--role <roleId>` | OAuth 2.1 + PKCE **or** scoped `aosk_` API key | Dedicated Single-Specialist Server: role-focused `ask`/`run_task`, direct `fn_<name>` tools for `mcpExpose: true` bundled functions, Linked WhatsApp pairing/read/triage/safe-draft tools (when enabled), and role-scoped skills & prompts. Pasting `https://chat.agenticos.hk/r/<roleId>` also proxies cleanly to this MCP endpoint. |
+| `https://mcp.agenticos.hk/author` | `--author` | OAuth 2.1 + PKCE (`specialists.author.*`) | Dedicated Partner Authoring Server: all **19** authoring tools, owned draft skills (`skill://drafts/...`), `skill://agenticos-specialist-dev/SKILL.md`, and `design-specialist` / `review-specialist-bundle` prompts. |
+
+---
+
 ## Client Setup
 
 ### Claude (Claude Desktop & Claude Code)
 
 ```bash
-# Claude Code — Streamable HTTP (OAuth 2.1 + PKCE, recommended)
+# Consumer Hub — Streamable HTTP (OAuth 2.1 + PKCE, recommended)
 claude mcp add --transport http agenticos-specialists https://mcp.agenticos.hk/specialists
+
+# Single Specialist — Streamable HTTP (OAuth 2.1 + PKCE)
+claude mcp add --transport http agenticos-quotation https://mcp.agenticos.hk/r/quotation
+
+# Specialist Authoring — Streamable HTTP (OAuth 2.1 + PKCE)
+claude mcp add --transport http agenticos-author https://mcp.agenticos.hk/author
 ```
 
 For **Claude Desktop** (stdio bridge with OAuth 2.1 login):
@@ -65,9 +82,9 @@ npx -y @agenticos-stack/specialists-mcp login
 
 ### ChatGPT
 
-Add a custom MCP connector in **Settings → Connectors** using the Streamable HTTP endpoint:
+Add a custom MCP connector in **Settings → Connectors** using any canonical Streamable HTTP endpoint:
 
-- **URL:** `https://mcp.agenticos.hk/specialists`
+- **URL:** `https://mcp.agenticos.hk/specialists` (or `https://mcp.agenticos.hk/r/<roleId>` for one specialist)
 - **Auth:** OAuth 2.1 (discovered automatically via RFC 9728; tick **allow_refresh** on the consent screen to keep the connection active for up to 30 days)
 
 ### Cursor
@@ -84,7 +101,7 @@ Add to `.cursor/mcp.json` (or Cursor Settings → MCP):
 }
 ```
 
-Or use the stdio bridge with `--role` and `AGENTICOS_API_KEY` (see below).
+Or use the stdio bridge with `--role` or `--author` (see below).
 
 ### OpenAI Codex CLI
 
@@ -101,15 +118,20 @@ Add a remote MCP server in your Grok connector settings pointing to:
 
 ---
 
-## Single-Specialist Mode (`--role` + `AGENTICOS_API_KEY`)
+## Single-Specialist Mode (`--role`: OAuth 2.1 or `AGENTICOS_API_KEY`)
 
-For headless automations, CI, or pinning an MCP client to a single specialist endpoint (`https://mcp.agenticos.hk/r/<roleId>`), pass `--role <roleId>` with `AGENTICOS_API_KEY` (`aosk_...`):
+Single-specialist endpoints (`https://mcp.agenticos.hk/r/<roleId>`) support **both** interactive OAuth 2.1 + PKCE (recommended for personal clients and capability-rich specialists such as Linked WhatsApp) and headless `AGENTICOS_API_KEY` (`aosk_...`) tokens for CI/automations:
 
 ```bash
+# Interactive OAuth 2.1 + PKCE login scoped to one specialist (/r/quotation)
+npx -y @agenticos-stack/specialists-mcp login --role quotation
+npx -y @agenticos-stack/specialists-mcp --role quotation
+
+# Headless / CI mode with a role-scoped aosk_... API key
 AGENTICOS_API_KEY=aosk_... npx -y @agenticos-stack/specialists-mcp --role quotation
 ```
 
-Or configure in `mcp.json`:
+Or configure in `mcp.json` (omit `env` after running `login --role quotation` to use saved OAuth credentials):
 
 ```json
 {
@@ -127,56 +149,71 @@ Or configure in `mcp.json`:
 
 ---
 
+## Dedicated Authoring Mode (`--author`)
+
+Pass `--author` to route `login`, `status`, `logout`, and stdio bridging directly to the canonical Authoring endpoint (`https://mcp.agenticos.hk/author`):
+
+```bash
+# Authenticate to https://mcp.agenticos.hk/author with specialists.author.* scopes
+npx -y @agenticos-stack/specialists-mcp login --author
+
+# Bridge stdio JSON-RPC to https://mcp.agenticos.hk/author
+npx -y @agenticos-stack/specialists-mcp --author
+
+# Override exact scopes on /author (for example read-only draft inspection)
+npx -y @agenticos-stack/specialists-mcp login --author --scopes specialists.read,specialists.author.read
+
+# Backward-compat: explicitly target Hub /specialists with --url
+npx -y @agenticos-stack/specialists-mcp login --author --url https://mcp.agenticos.hk/specialists
+```
+
+---
+
 ## OAuth 2.1, 30-Day `allow_refresh` & No `offline_access`
 
 AgenticOS Specialists MCP uses **OAuth 2.1 + PKCE (`S256`)** with RFC 9728 protected-resource discovery and RFC 7591 Dynamic Client Registration:
 
 - **No `offline_access` scope:** AgenticOS deliberately does **not** advertise or accept `offline_access`. This CLI strips `offline_access` if ever encountered and never requests it.
 - **30-day `allow_refresh` renewal:** Public clients register with `grant_types: ["authorization_code", "refresh_token"]`. When the user ticks `allow_refresh` on the AgenticOS consent screen, the server issues an opt-in, rotating `mcp_rt_` refresh token capped at 30 days.
-- **Automatic rotation & retry:** Credentials are stored at `~/.config/agenticos-specialists-mcp/credentials.json` (`chmod 600`). The stdio bridge automatically rotates `mcp_rt_` before access-token expiry and retries once on HTTP `401`.
+- **Automatic rotation & retry:** Credentials are stored at `~/.config/agenticos-specialists-mcp/credentials.json` (`chmod 600`), keyed per resource URL (`/specialists`, `/r/<roleId>`, `/author`). The stdio bridge automatically rotates `mcp_rt_` before access-token expiry and retries once on HTTP `401`.
 
 ### OAuth 2.1 Scopes
 
 | Scope | Availability | Capability |
 | --- | --- | --- |
-| `specialists.read` | Consumer (default) | List specialists, inspect skills, and view schedules. |
-| `specialists.run` | Consumer (default) | Run specialist tasks and hire free-hire specialists. |
+| `specialists.read` | Consumer (default) | List specialists, inspect skills (`list_skills`, `get_skill`), and check run status. |
+| `specialists.run` | Consumer (default) | Run specialist tasks (`call_specialist`, `ask`, `run_task`) and activate HK$0 `free_hire` specialists. |
 | `memory.read` | Consumer (default) | Recall persistent Tier 2 memories for a specialist. |
 | `memory.write` | Consumer (default) | Store or delete persistent Tier 2 memories. |
 | `schedules.read` | Consumer (default) | List reminders and recurring runs across authorized specialists. |
 | `schedules.write` | Consumer (default) | Create, pause, resume, edit, or delete schedules. |
-| `specialists.author.read` | Hub opt-in (`--author` / `--scopes`) | List owned specialists/drafts, read draft bundles, inspect secret metadata, validate drafts, list preview links, and read draft SEP-2640 skills. |
-| `specialists.author.write` | Hub opt-in (`--author` / `--scopes`) | Create/update drafts, upsert/delete bundled `functions[]` and Canvas `templates[]`, configure `miniApp`, and create/revoke preview links (all mutations require signed-in confirmation). |
-| `specialists.author.test` | Hub opt-in (`--author` / `--scopes`) | Execute bundled functions (`test_specialist_function`), run trainer proposals (`train_specialist`), and run regression evals (`evaluate_specialist`) or draft calls (`call_specialist(draft: true)`). |
+| `wallet.read` | Hub & `/r/<roleId>` | Inspect hired roles, `purchased_tokens` vs `promo_tokens` balances, and token packs (`get_account_status`). |
+| `billing.checkout` | Hub & `/r/<roleId>` | Generate Stripe Checkout top-up links (`create_topup_checkout_link`; zero silent charging). |
+| `specialists.functions.read` | Hub & `/r/<roleId>` | Discover `mcpExpose: true` bundled specialist functions (`list_specialist_functions`). |
+| `specialists.functions.run` | Hub & `/r/<roleId>` | Execute `mcpExpose: true` bundled functions (`fn_<name>` on `/r/<roleId>`, `call_specialist_function` on Hub; non-`readOnly` functions require confirmation). |
+| `whatsapp.connect` / `whatsapp.read` / `whatsapp.draft` | WhatsApp-enabled `/r/<roleId>` | Linked WhatsApp pairing, read/search/enquiry triage, and safe human-reviewed reply drafts (`?inbox=whatsapp&draft=<id>`). |
+| `specialists.author.read` | Authoring (`/author`, `--author`) | List owned specialists/drafts, read draft bundles, inspect secret metadata, validate drafts, list preview links, and read draft skills. |
+| `specialists.author.write` | Authoring (`/author`, `--author`) | Create/update drafts, upsert skills (`upsert_specialist_skill`), functions, templates, `miniApp`, `storage` (`set_specialist_storage`), and preview links (all mutations require confirmation). |
+| `specialists.author.test` | Authoring (`/author`, `--author`) | Execute bundled functions (`test_specialist_function`), run trainer proposals (`train_specialist`), and run regression evals (`evaluate_specialist`) or draft calls (`call_specialist(draft: true)`). |
 
-Default consumer logins (`agenticos-specialists-mcp login`) stay least-privilege and omit `specialists.author.*` even when advertised by the Hub metadata. Opt in explicitly only when you intend to author specialists:
-
-```bash
-# Opt in to all three Hub authoring scopes (specialists.author.read/.write/.test)
-npx -y @agenticos-stack/specialists-mcp login --author
-
-# Or request an exact comma- or space-separated scope list (e.g. read-only authoring)
-npx -y @agenticos-stack/specialists-mcp login --scopes specialists.read,specialists.author.read
-```
-
-> Authoring scopes are Hub-only (`https://mcp.agenticos.hk/specialists`) and are not available on single-specialist `/r/<roleId>` endpoints.
+Default consumer logins (`agenticos-specialists-mcp login`) stay least-privilege and omit `specialists.author.*`. Use `login --author` to authenticate directly against `https://mcp.agenticos.hk/author`, or `--scopes <list>` to override the exact scope list.
 
 ---
 
 ## CLI Commands
 
 ```bash
-agenticos-specialists-mcp --demo                                        # Zero-signup HK sandbox over stdio
-agenticos-specialists-mcp login [--author] [--scopes <list>] [--role <id> | --url <url>]
+agenticos-specialists-mcp --demo                                        # Zero-signup HK sandbox (4-layer Skills) over stdio
+agenticos-specialists-mcp login [--author | --role <id> | --url <url>] [--scopes <list>]
                                                                         # OAuth 2.1 + PKCE browser login
-agenticos-specialists-mcp status [--role <id> | --url <url>]            # Inspect saved OAuth / API-key status
-agenticos-specialists-mcp logout [--role <id> | --url <url>]            # Remove saved OAuth credentials
-agenticos-specialists-mcp [--role <id> | --url <url>]                   # Bridge stdio JSON-RPC to remote HTTP
+agenticos-specialists-mcp status [--author | --role <id> | --url <url>] # Inspect saved OAuth / API-key status
+agenticos-specialists-mcp logout [--author | --role <id> | --url <url>] # Remove saved OAuth credentials
+agenticos-specialists-mcp [--author | --role <id> | --url <url>]        # Bridge stdio JSON-RPC to remote HTTP
 ```
 
 ---
 
-## Hub Tools Reference (12 Consumer Tools)
+## Demo & Core Hub Tools Reference (13 Tools)
 
 <!-- BEGIN TOOL TABLE -->
 | Tool | Effect | Summary |
@@ -186,7 +223,8 @@ agenticos-specialists-mcp [--role <id> | --url <url>]                   # Bridge
 | `hire_specialist` | write | Activate or request an entitlement pass for a specialist. |
 | `call_specialist` | write | Ask or run a task on any specialist (sync reply or async `run_id`). |
 | `get_run_status` | read | Poll the status and deliverable summary of a specialist run by `run_id`. |
-| `list_skills` | read | List bundled skills and playbooks exposed by a specialist. |
+| `list_skills` | read | List compact skill metadata (slug, URI, title, description) without dumping full bodies. |
+| `get_skill` | read | Read one skill's full `SKILL.md` body or companion `references/<file>` on demand. |
 | `memory_recall` | read | Recall persistent Tier 2 memories for a specialist. |
 | `memory_store` | write | Store or update a persistent Tier 2 memory entry for a specialist. |
 | `memory_delete` | write | Delete a persistent Tier 2 memory entry for a specialist. |
@@ -195,44 +233,49 @@ agenticos-specialists-mcp [--role <id> | --url <url>]                   # Bridge
 | `update_schedule` | write | Pause, resume, edit, or delete an existing specialist schedule. |
 <!-- END TOOL TABLE -->
 
-> **Single-specialist endpoint (`/r/<roleId>`):** Dedicated role endpoints expose `ask`, `run_task`, `get_run_status`, `list_skills`, `memory_recall`, `memory_store`, `memory_delete`, `list_schedules`, `create_schedule`, and `update_schedule`.
+> **Additional live Hub tools:** `get_account_status`, `create_topup_checkout_link`, `list_specialist_functions`, and `call_specialist_function`.
+>
+> **Single-specialist endpoint (`/r/<roleId>`):** Exposes `ask`, `run_task`, `get_run_status`, `list_skills`, `get_skill`, `get_account_status`, `create_topup_checkout_link`, `activate_free_specialist`, `memory_recall`, `memory_store`, `memory_delete`, `list_schedules`, `create_schedule`, `update_schedule`, direct `fn_<name>` tools for `mcpExpose: true` bundled functions, and (on WhatsApp-enabled roles) `whatsapp_*` pairing/read/search/triage/safe-draft tools.
 
 ---
 
-## SEP-2640 Skills & Workflow Prompts over MCP
+## 4-Layer Skills over MCP (Live Endpoints & `--demo`)
 
-The live remote endpoints (`https://mcp.agenticos.hk/specialists` and `https://mcp.agenticos.hk/r/<roleId>`) expose machine-readable skills via **SEP-2640** (`skills/list`, `skills/get`) and standard MCP resources (`resources/list`, `resources/templates/list`, `resources/read`):
+All three canonical remote endpoints (`/specialists`, `/r/<roleId>`, `/author`) **and** the local `--demo` sandbox expose skills through a unified 4-layer stack backed by a single entitlement-checked `SkillSource`:
 
-| Skill URI | Endpoint & Scope | Contents |
+1. **Layer 1 — `McpServer({ instructions })`:** Concise server instructions returned during `initialize` so every MCP client immediately knows the progressive-disclosure workflow and safety rules.
+2. **Layer 2 — Universal Progressive-Disclosure Tools (`list_skills` + `get_skill`):** `list_skills` returns compact metadata only (slug, `skill://` URI, kind, title, description — never full Markdown bodies); `get_skill({ skill, role_id?, file? })` loads one `SKILL.md` or companion `references/<file>` document on demand. Works in every MCP client regardless of resource/extension support.
+3. **Layer 3 — Standard MCP Resources & Prompts (`resources/*` + `prompts/*`):** Exposes `skill://...` URIs via `resources/list`, `resources/templates/list`, and `resources/read`, plus workflow prompts via `prompts/list` and `prompts/get` (`design-specialist` and `review-specialist-bundle` on `/author`, `triage-whatsapp-inbox` on WhatsApp-enabled `/r/<roleId>`, and `draft-hk-quotation` / `structure-bilingual-minutes` in `--demo`).
+4. **Layer 4 — SEP-2640 Native Skills (`skills/list` + `skills/get`):** Exposes `io.modelcontextprotocol/skills` entries with SHA-256 digests, byte sizes, and YAML frontmatter.
+
+| Skill URI | Endpoint & Visibility | Contents |
 | --- | --- | --- |
-| `skill://agenticos-specialists/SKILL.md` | Hub (always readable) | Consumer Hub guide: discovering, hiring, calling specialists, schedules, Tier 2 memory, and reading bundled skills. |
-| `skill://agenticos-specialist-dev/SKILL.md` | Hub (always readable) | Specialist authoring guide + companion references (`references/chat-surfaces.md`, `references/visual-standards.md`, `references/tool-architecture.md`, `references/sandbox-and-miniapp.md`). |
-| `skill://specialists/<slug>/<skill>/SKILL.md` | Hub & `/r/<slug>` (hired/entitled) | Bundled skills and playbooks for each hired/entitled specialist visible to your account. |
-| `skill://drafts/<slug>/<skill>/SKILL.md` | Hub (`specialists.author.read`) | Bundled skills from your owned specialist drafts. |
-
-The Hub also registers two MCP workflow prompts (`prompts/list`, `prompts/get`):
-
-- **`design-specialist`** (`goal`, optional `vertical`): Guides an AI coding agent step-by-step using `skill://agenticos-specialist-dev/SKILL.md` — choosing Tier 1/2 bundled capabilities over platform custom tools, respecting the Chat Portal Chrome Freeze, applying Option A visual tokens, and building via MCP authoring tools.
-- **`review-specialist-bundle`** (`slug`): Audits an owned draft for sandbox CSP violations, Option A visual compliance, bilingual EN/`zh-HK` coverage, eval cases, and Chat Chrome boundaries.
+| `skill://agenticos-specialists/SKILL.md` | Hub & `--demo` | Consumer guide: discovering, hiring, calling specialists, onboarding, schedules, Tier 2 memory, and progressive skill reading. |
+| `skill://agenticos-specialist-dev/SKILL.md` | `/author` & Hub | Specialist authoring guide + companion references (`references/chat-surfaces.md`, `references/visual-standards.md`, `references/tool-architecture.md`, `references/sandbox-and-miniapp.md`). |
+| `skill://agenticos-capabilities/whatsapp/SKILL.md` | WhatsApp-enabled `/r/<slug>` | `whatsapp-playbook`: onboarding, 24h trial vs pass billing, QR/phone pairing, draft-only human review (`?inbox=whatsapp&draft=<id>`), and prompt-injection hygiene. |
+| `skill://specialists/<slug>/<skill>/SKILL.md` | Hub, `/r/<slug>` & `--demo` | Bundled skills with `mcpVisibility: "entitled"` (default) for hired/entitled specialists. Skills marked `mcpVisibility: "private"` stay hidden from all 4 MCP layers while remaining active inside server-side `ask`. |
+| `skill://drafts/<slug>/<skill>/SKILL.md` | `/author` & Hub (`specialists.author.read`) | Bundled skills from your owned specialist drafts. |
 
 ---
 
-## Specialist Authoring over MCP (17 Tools, Opt-In Hub)
+## Specialist Authoring over MCP (19 Tools, `/author` or Opt-In Hub)
 
-Sign in with `--author` (or authorize `specialists.author.read`, `specialists.author.write`, and `specialists.author.test` via OAuth on `https://mcp.agenticos.hk/specialists`) to build, test, validate, and preview private specialist drafts directly from your MCP client. All write operations and credit/sandbox executions require signed-in confirmation and optimistic `revision` matching; draft edits are refused while active preview links exist (revoke preview links first).
+Connect to `https://mcp.agenticos.hk/author` (`--author`) with `specialists.author.read`, `specialists.author.write`, and `specialists.author.test` to build, test, validate, and preview private specialist drafts directly from your MCP client. All write operations and credit/sandbox executions require signed-in confirmation and optimistic `revision` matching; draft edits are refused while active preview links exist (revoke preview links first).
 
 | Tool | Scope | Summary |
 | --- | --- | --- |
 | `list_my_specialists` | `specialists.author.read` | List specialists owned by the account, including drafts. |
-| `get_specialist_draft` | `specialists.author.read` | Read effective draft, revision, instructions, skills, knowledge, evals, capabilities, canvas config, functions, templates, mini-app, external tool metadata, and secret names (never values). |
+| `get_specialist_draft` | `specialists.author.read` | Read effective draft, revision, instructions, skills, knowledge, evals, capabilities, canvas config, functions, templates, mini-app, storage, external tool metadata, and secret names (never values). |
 | `create_specialist_draft` | `specialists.author.write` | Create a private specialist draft (EN + `zh-HK` summaries, optional `capabilities` and `canvas` config). |
 | `update_specialist_draft` | `specialists.author.write` | Patch instructions, skills, knowledge, evals, `capabilities`, or `canvas` config on the current revision. |
-| `upsert_specialist_function` | `specialists.author.write` | Add or replace a Tier 2 bundled JS/TS function (up to 8/specialist, 256 KiB/fn, 512 KiB total, up to 4 public `allowedHosts`). |
+| `upsert_specialist_skill` | `specialists.author.write` | Add or update a bundled Markdown skill on the current draft revision with optional `mcp_visibility: "entitled" \| "private"`. |
+| `upsert_specialist_function` | `specialists.author.write` | Add or replace a Tier 2 bundled JS/TS function (up to 8/specialist, 256 KiB/fn, 512 KiB total, up to 4 public `allowedHosts`; supports `mcp_expose: true` with strict Draft-7 JSON Schema, incompatible with `thread_state: true`). |
 | `delete_specialist_function` | `specialists.author.write` | Remove a bundled function by name. |
 | `test_specialist_function` | `specialists.author.test` | Execute a bundled function from the exact draft revision in the isolated sandbox loader (resolving host-pinned Partner Secrets server-side). |
 | `upsert_specialist_template` | `specialists.author.write` | Add or replace a bundled Canvas template (`html`, `md`, or `css`); HTML is validated against sandbox CSP and Option A rules. |
 | `delete_specialist_template` | `specialists.author.write` | Remove a bundled Canvas template by `id`. |
 | `set_specialist_mini_app` | `specialists.author.write` | Set, update, or clear (`clear: true`) the bundled `miniApp` (`app/*.html`, <= 200 KiB), validated against zero-CDN sandbox CSP and bridge rules. |
+| `set_specialist_storage` | `specialists.author.write` | Set, update, or clear (`clear: true`) declarative `app-storage/v1` per-user SQLite (`SpecialistDataDO`) descriptor and contiguous migrations (auto-computes `sha256` and syncs `capabilities.appStorage`). |
 | `list_specialist_secrets` | `specialists.author.read` | List configured Partner Secret metadata (`name`, `pinnedHost`, `headerName`, `last4`) — never returns plaintext values. |
 | `validate_specialist` | `specialists.author.read` | Static validation of the draft, including sandbox HTML/CSP checks, tool-policy warnings, and CLI graduation steps. |
 | `train_specialist` | `specialists.author.test` | Ask the trainer to propose prompt/skill/routing revisions from feedback (save explicitly via `update_specialist_draft`). |
@@ -243,7 +286,7 @@ Sign in with `--author` (or authorize `specialists.author.read`, `specialists.au
 
 ### Architecture Guardrails & Graduating to `@agenticos-stack/cli`
 
-- **Strict 3-Tier Agent-Bundled Tool Policy:** Prefer (1) existing horizontal `capabilities.*`, then (2) **Tier 2 agent-bundled** `functions[]`, `miniApp`, and Canvas `templates[]`, and use (3) external `tools[]` (`http_get`/`mcp`) only when private backends or compute exceed sandbox limits. Never add specialist-specific custom tools to platform code.
+- **Strict 3-Tier Agent-Bundled Tool Policy:** Prefer (1) existing horizontal `capabilities.*`, then (2) **Tier 2 agent-bundled** `functions[]`, declarative `storage` (`capabilities.appStorage`), `miniApp`, and Canvas `templates[]`, and use (3) external `tools[]` (`http_get`/`mcp`) only when private backends or compute exceed sandbox limits. Never add specialist-specific custom tools to platform code.
 - **Chat Portal Chrome Freeze & Option A Visual Standard:** Specialist controls stay inside the sandboxed `miniApp` or Canvas deliverable (via `window.agenticosCanvas`) — never in Chat header/composer/canvas chrome. Use the Option A cool-zinc tokens injected by `/canvas-tokens.css` (`#fafafa` paper, `#ffffff` panel, `#18181b` ink, `#52525b` soft ink, `#e7e7ea` line, `#f5b544` accent) with zero external CDN links, bilingual EN/`zh-HK`, and `360px`-to-desktop responsive layout.
 - **Graduate to `@agenticos-stack/cli` (`agenticos pull <slug>`):** MCP authoring never accepts plaintext secrets, never uploads raster avatars (`512×512` PNG/WebP) or binary `miniApp.assets[]`, and never publishes drafts. Pull your draft into a local workspace with [`@agenticos-stack/cli`](https://www.npmjs.com/package/@agenticos-stack/cli) to finish release steps:
 
@@ -257,7 +300,7 @@ npx -y @agenticos-stack/cli pull <slug>
 
 ## Glama Listing & Online Inspector
 
-Browse all 12 tools, inspect the tool quality score (**TDQS Grade A**), and test the server online with [MCP Inspector](https://glama.ai/mcp/inspector) before installing:
+Browse all 13 demo tools, inspect the tool quality score (**TDQS Grade A**), and test all 4 Skills over MCP layers online with [MCP Inspector](https://glama.ai/mcp/inspector) before installing:
 
 - **Glama Server Listing:** [agenticos-stack/specialists-mcp](https://glama.ai/mcp/servers/agenticos-stack/specialists-mcp)
 - **Glama Remote Connector:** [hk.agenticos/specialists](https://glama.ai/mcp/connectors/hk.agenticos/specialists)

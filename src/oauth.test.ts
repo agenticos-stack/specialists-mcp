@@ -289,6 +289,13 @@ describe("OAuth 2.1 PKCE, RFC 9728 discovery, and mcp_rt_ renewal", () => {
         explicitScopes: ["specialists.read", "specialists.author.read", "offline_access"],
       }),
     ).toEqual(["specialists.read", "specialists.author.read"]);
+    expect(
+      resolveRequestedSpecialistsScopes({
+        discoveredScopes: discovered,
+        explicitScopes: ["specialists.read", "specialists.author.read"],
+        includeAuthorScopes: true,
+      }),
+    ).toEqual(["specialists.read", "specialists.author.read"]);
 
     // Verify end-to-end login with discovered author scopes excludes them by default and includes them on opt-in.
     const dir = mkdtempSync(join(tmpdir(), "spec-mcp-author-optin-"));
@@ -368,5 +375,142 @@ describe("OAuth 2.1 PKCE, RFC 9728 discovery, and mcp_rt_ renewal", () => {
       ]),
     );
     expect(requestedScopeLists[1]).not.toContain("offline_access");
+  });
+
+  it("supports OAuth 2.1 + PKCE login against /r/<roleId> and /author with --scopes override", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "spec-mcp-role-author-"));
+    tempDirs.push(dir);
+    const storePath = join(dir, "credentials.json");
+
+    const seenAuthUrls: URL[] = [];
+    const seenTokenResources: string[] = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url === "https://mcp.example.test/r/quotation") {
+        return new Response("Unauthorized", {
+          status: 401,
+          headers: {
+            "www-authenticate":
+              'Bearer resource_metadata="https://mcp.example.test/.well-known/oauth-protected-resource/r/quotation"',
+          },
+        });
+      }
+      if (url === "https://mcp.example.test/.well-known/oauth-protected-resource/r/quotation") {
+        return new Response(
+          JSON.stringify({
+            resource: "https://mcp.example.test/r/quotation",
+            authorization_servers: ["https://api.example.test/api/auth"],
+            scopes_supported: [
+              "specialists.read",
+              "specialists.run",
+              "memory.read",
+              "memory.write",
+              "wallet.read",
+              "billing.checkout",
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === "https://mcp.example.test/author") {
+        return new Response("Unauthorized", {
+          status: 401,
+          headers: {
+            "www-authenticate":
+              'Bearer resource_metadata="https://mcp.example.test/.well-known/oauth-protected-resource/author"',
+          },
+        });
+      }
+      if (url === "https://mcp.example.test/.well-known/oauth-protected-resource/author") {
+        return new Response(
+          JSON.stringify({
+            resource: "https://mcp.example.test/author",
+            authorization_servers: ["https://api.example.test/api/auth"],
+            scopes_supported: [
+              "specialists.read",
+              "specialists.run",
+              "specialists.author.read",
+              "specialists.author.write",
+              "specialists.author.test",
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === "https://api.example.test/api/auth/.well-known/oauth-authorization-server") {
+        return new Response(
+          JSON.stringify({
+            issuer: "https://api.example.test/api/auth",
+            authorization_endpoint: "https://api.example.test/api/auth/oauth2/authorize",
+            token_endpoint: "https://api.example.test/api/auth/oauth2/token",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === "https://api.example.test/api/auth/oauth2/token") {
+        const params = new URLSearchParams(String(init?.body));
+        const res = params.get("resource") ?? "";
+        seenTokenResources.push(res);
+        return new Response(
+          JSON.stringify({
+            access_token: `at_for_${res.endsWith("/author") ? "author" : "role"}`,
+            expires_in: 900,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    };
+
+    const autoCallback = (authUrlStr: string) => {
+      const authUrl = new URL(authUrlStr);
+      seenAuthUrls.push(authUrl);
+      const redirectUri = authUrl.searchParams.get("redirect_uri")!;
+      const state = authUrl.searchParams.get("state")!;
+      void fetch(`${redirectUri}?code=code_ok&state=${encodeURIComponent(state)}`);
+    };
+
+    const roleStored = await loginSpecialistsMcpOAuth({
+      resourceUrl: "https://mcp.example.test/r/quotation",
+      credentialPath: storePath,
+      fetchFn: mockFetch,
+      openUrlFn: autoCallback,
+    });
+    expect(roleStored.resourceUrl).toBe("https://mcp.example.test/r/quotation");
+    expect(seenAuthUrls[0]?.searchParams.get("resource")).toBe(
+      "https://mcp.example.test/r/quotation",
+    );
+    expect((seenAuthUrls[0]?.searchParams.get("scope") ?? "").split(" ")).toEqual([
+      "specialists.read",
+      "specialists.run",
+      "memory.read",
+      "memory.write",
+      "wallet.read",
+      "billing.checkout",
+    ]);
+
+    const authorStored = await loginSpecialistsMcpOAuth({
+      resourceUrl: "https://mcp.example.test/author",
+      includeAuthorScopes: true,
+      scopes: ["specialists.read", "specialists.author.read"],
+      credentialPath: storePath,
+      fetchFn: mockFetch,
+      openUrlFn: autoCallback,
+    });
+    expect(authorStored.resourceUrl).toBe("https://mcp.example.test/author");
+    expect(seenAuthUrls[1]?.searchParams.get("resource")).toBe("https://mcp.example.test/author");
+    expect((seenAuthUrls[1]?.searchParams.get("scope") ?? "").split(" ")).toEqual([
+      "specialists.read",
+      "specialists.author.read",
+    ]);
+    expect(seenTokenResources).toEqual([
+      "https://mcp.example.test/r/quotation",
+      "https://mcp.example.test/author",
+    ]);
+    expect(Object.keys(loadStoredCredentials(storePath)).sort()).toEqual([
+      "https://mcp.example.test/author",
+      "https://mcp.example.test/r/quotation",
+    ]);
   });
 });

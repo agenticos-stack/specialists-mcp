@@ -20,8 +20,9 @@ export const DEFAULT_SPECIALISTS_SCOPES = [
 ] as const;
 
 /**
- * Opt-in Hub-only scopes for authoring, validating, testing, and previewing
- * owned specialist drafts on `https://mcp.agenticos.hk/specialists`.
+ * Opt-in authoring scopes for creating, validating, testing, and previewing
+ * owned specialist drafts on `https://mcp.agenticos.hk/author` (and
+ * backward-compat Hub `--url https://mcp.agenticos.hk/specialists`).
  *
  * Intentionally excluded from default consumer logins unless requested via
  * `includeAuthorScopes: true` (`--author`) or explicit `scopes` (`--scopes`).
@@ -93,9 +94,10 @@ export function isSpecialistAuthorScope(scope: string): boolean {
 /**
  * Resolve the OAuth scope list to request during login:
  * - Always strips `offline_access`.
+ * - When `explicitScopes` (`--scopes`) is supplied, preserves it as an exact
+ *   override (even when `--author` is passed to route to `/author`).
  * - Keeps default consumer logins least-privilege by stripping `specialists.author.*`
- *   from discovered `scopes_supported` unless `includeAuthorScopes` is true or
- *   `explicitScopes` is supplied.
+ *   from discovered `scopes_supported` unless `includeAuthorScopes` is true.
  */
 export function resolveRequestedSpecialistsScopes(options: {
   explicitScopes?: readonly string[] | undefined;
@@ -103,10 +105,7 @@ export function resolveRequestedSpecialistsScopes(options: {
   includeAuthorScopes?: boolean | undefined;
 }): string[] {
   if (options.explicitScopes && options.explicitScopes.length > 0) {
-    const combined = options.includeAuthorScopes
-      ? [...options.explicitScopes, ...SPECIALIST_AUTHOR_SCOPES]
-      : options.explicitScopes;
-    return filterScopesWithoutOfflineAccess(combined);
+    return filterScopesWithoutOfflineAccess(options.explicitScopes);
   }
   const base = options.discoveredScopes ?? DEFAULT_SPECIALISTS_SCOPES;
   if (options.includeAuthorScopes) {

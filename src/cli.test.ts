@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   cliHelpText,
+  DEFAULT_SPECIALISTS_AUTHOR_MCP_URL,
   DEFAULT_SPECIALISTS_MCP_URL,
   parseCliArgs,
   resolveRemoteMcpUrl,
@@ -49,7 +50,40 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
     expect(parseCliArgs(["login", "--author"])).toMatchObject({
       command: "login",
       author: true,
+      url: DEFAULT_SPECIALISTS_AUTHOR_MCP_URL,
+      explicitUrl: false,
+    });
+    expect(parseCliArgs(["--author"])).toMatchObject({
+      command: "serve",
+      author: true,
+      url: DEFAULT_SPECIALISTS_AUTHOR_MCP_URL,
+      explicitUrl: false,
+    });
+    expect(parseCliArgs(["status", "--author"])).toMatchObject({
+      command: "status",
+      author: true,
+      url: DEFAULT_SPECIALISTS_AUTHOR_MCP_URL,
+    });
+    expect(parseCliArgs(["logout", "--author"])).toMatchObject({
+      command: "logout",
+      author: true,
+      url: DEFAULT_SPECIALISTS_AUTHOR_MCP_URL,
+    });
+    expect(
+      parseCliArgs(["login", "--author", "--url", DEFAULT_SPECIALISTS_MCP_URL]),
+    ).toMatchObject({
+      command: "login",
+      author: true,
       url: DEFAULT_SPECIALISTS_MCP_URL,
+      explicitUrl: true,
+    });
+    expect(
+      parseCliArgs(["login", "--author", "--scopes", "specialists.read,specialists.author.read"]),
+    ).toMatchObject({
+      command: "login",
+      author: true,
+      url: DEFAULT_SPECIALISTS_AUTHOR_MCP_URL,
+      scopes: ["specialists.read", "specialists.author.read"],
     });
     expect(
       parseCliArgs([
@@ -80,9 +114,14 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
     expect(resolveRemoteMcpUrl({ role: "sales ops" })).toBe(
       "https://mcp.agenticos.hk/r/sales%20ops",
     );
+    expect(resolveRemoteMcpUrl({ author: true })).toBe("https://mcp.agenticos.hk/author");
+    expect(resolveRemoteMcpUrl({ author: true, url: "https://mcp.agenticos.hk/specialists" })).toBe(
+      "https://mcp.agenticos.hk/specialists",
+    );
     expect(cliHelpText()).toContain("AGENTICOS_API_KEY");
     expect(cliHelpText()).toContain("--role");
     expect(cliHelpText()).toContain("--author");
+    expect(cliHelpText()).toContain("https://mcp.agenticos.hk/author");
     expect(cliHelpText()).toContain("--scopes");
   });
 
@@ -194,7 +233,10 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
       expect(verOut.trim()).toBe(pkg.version);
       await expect(
         execFileAsync("node", [linkPath, "login", "--author", "--role", "quotation"]),
-      ).rejects.toThrow(/only supported on the Hub endpoint/);
+      ).rejects.toThrow(/dedicated Authoring endpoint/);
+      await expect(
+        execFileAsync("node", [linkPath, "--author", "--role", "quotation"]),
+      ).rejects.toThrow(/dedicated Authoring endpoint/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

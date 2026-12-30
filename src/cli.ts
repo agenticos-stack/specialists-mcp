@@ -13,6 +13,7 @@ import { startSpecialistsMcpDemoStdio, startSpecialistsMcpRemoteStdio } from "./
 
 export const DEFAULT_SPECIALISTS_MCP_URL = "https://mcp.agenticos.hk/specialists";
 export const DEFAULT_SPECIALISTS_ROLE_BASE_URL = "https://mcp.agenticos.hk/r";
+export const DEFAULT_SPECIALISTS_AUTHOR_MCP_URL = "https://mcp.agenticos.hk/author";
 
 function readPackageVersion(): string {
   try {
@@ -24,7 +25,7 @@ function readPackageVersion(): string {
   } catch {
     // Fall back when bundled without package.json.
   }
-  return "1.1.0";
+  return "1.2.0";
 }
 
 export const PACKAGE_VERSION = readPackageVersion();
@@ -43,16 +44,20 @@ export type CliOptions = {
   version: boolean;
 };
 
-/** Resolve the target Streamable HTTP URL from explicit `--url` or `--role <roleId>`. */
+/** Resolve the target Streamable HTTP URL from explicit `--url`, `--role <roleId>`, or `--author`. */
 export function resolveRemoteMcpUrl(options: {
   url?: string | undefined;
   role?: string | undefined;
+  author?: boolean | undefined;
 }): string {
   const explicit = options.url?.trim();
   if (explicit) return explicit;
   const role = options.role?.trim();
   if (role) {
     return `${DEFAULT_SPECIALISTS_ROLE_BASE_URL}/${encodeURIComponent(role)}`;
+  }
+  if (options.author) {
+    return DEFAULT_SPECIALISTS_AUTHOR_MCP_URL;
   }
   return DEFAULT_SPECIALISTS_MCP_URL;
 }
@@ -108,7 +113,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     author,
     ...(scopes && scopes.length > 0 ? { scopes } : {}),
     ...(role !== undefined ? { role } : {}),
-    url: resolveRemoteMcpUrl({ url: explicitUrlValue, role }),
+    url: resolveRemoteMcpUrl({ url: explicitUrlValue, role, author }),
     explicitUrl: Boolean(explicitUrlValue?.trim()),
     help,
     version,
@@ -121,21 +126,21 @@ export function cliHelpText(): string {
     "",
     "Usage:",
     "  agenticos-specialists-mcp --demo                                        Run local no-signup HK sandbox over stdio",
-    "  agenticos-specialists-mcp login [--author] [--scopes <list>] [--role <id> | --url <u>]",
+    "  agenticos-specialists-mcp login [--author | --role <id> | --url <u>] [--scopes <list>]",
     "                                                                          Authenticate via OAuth 2.1 + PKCE",
-    "  agenticos-specialists-mcp status [--role <id> | --url <u>]              Inspect auth & credential status",
-    "  agenticos-specialists-mcp logout [--role <id> | --url <u>]              Remove saved OAuth credentials",
-    "  agenticos-specialists-mcp [--role <id> | --url <u>]                     Bridge stdio JSON-RPC to Streamable HTTP",
+    "  agenticos-specialists-mcp status [--author | --role <id> | --url <u>]   Inspect auth & credential status",
+    "  agenticos-specialists-mcp logout [--author | --role <id> | --url <u>]   Remove saved OAuth credentials",
+    "  agenticos-specialists-mcp [--author | --role <id> | --url <u>]          Bridge stdio JSON-RPC to Streamable HTTP",
     "",
     "Environment:",
     `  ${DEFAULT_API_KEY_ENV}             Optional aosk_... API key for headless/CI or single-role access`,
     "",
     "Options:",
-    "  --demo                    Start the in-memory HK specialists sandbox (no token required)",
-    "  --author                  Opt in to Hub specialist authoring scopes (specialists.author.*) during login",
-    "  --scopes <list>           Explicit comma- or space-separated OAuth scopes to request during login",
-    `  --role <roleId>           Target single specialist (${DEFAULT_SPECIALISTS_ROLE_BASE_URL}/<roleId>)`,
-    `  --url <url>               Remote Streamable HTTP endpoint (default: ${DEFAULT_SPECIALISTS_MCP_URL})`,
+    "  --demo                    Start the in-memory HK specialists sandbox with 4-layer Skills over MCP (no token required)",
+    `  --author                  Target the dedicated Specialist Authoring endpoint (${DEFAULT_SPECIALISTS_AUTHOR_MCP_URL}) and request specialists.author.* scopes`,
+    "  --scopes <list>           Explicit comma- or space-separated OAuth scopes to request during login (overrides defaults)",
+    `  --role <roleId>           Target single specialist (${DEFAULT_SPECIALISTS_ROLE_BASE_URL}/<roleId>) via OAuth 2.1 or API key`,
+    `  --url <url>               Remote Streamable HTTP endpoint override (default: ${DEFAULT_SPECIALISTS_MCP_URL})`,
     "  -h, --help                Show help",
     "  -v, --version             Show version",
   ].join("\n");
@@ -151,12 +156,12 @@ async function main(): Promise<void> {
     process.stdout.write(`${PACKAGE_VERSION}\n`);
     return;
   }
+  if (opts.author && opts.role && !opts.explicitUrl) {
+    throw new Error(
+      `--author targets the dedicated Authoring endpoint (${DEFAULT_SPECIALISTS_AUTHOR_MCP_URL}) and cannot be combined with single-specialist --role endpoints.`,
+    );
+  }
   if (opts.command === "login") {
-    if (opts.author && opts.role && !opts.explicitUrl) {
-      throw new Error(
-        `--author is only supported on the Hub endpoint (${DEFAULT_SPECIALISTS_MCP_URL}), not single-specialist --role endpoints.`,
-      );
-    }
     const stored = await loginSpecialistsMcpOAuth({
       resourceUrl: opts.url,
       scopes: opts.scopes,
