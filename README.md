@@ -1,4 +1,6 @@
 # AgenticOS Specialists MCP (`@agenticos-stack/specialists-mcp`)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-agenticos-stack-specialists-mcp-f21bc663/badge.svg)](https://www.tensorblock.co/mcp/servers/github-agenticos-stack-specialists-mcp-f21bc663)
+
 
 Official open-source Model Context Protocol (MCP) server, OAuth 2.1 + PKCE / API-key stdio bridge, and zero-signup local `--demo` sandbox for **AgenticOS Specialists**.
 
