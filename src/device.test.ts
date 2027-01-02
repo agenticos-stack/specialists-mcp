@@ -96,6 +96,19 @@ describe("device authorization", () => {
     expect(loadStoredCredentials(f.credentialPath)[resource]?.accessToken).toBe("secret-access");
     expect(prompts.join(" ")).not.toContain("private-device-code");
   });
+  it("preserves explicitly requested scopes in device authorization", async () => {
+    const f = fixture();
+    await loginSpecialistsMcpOAuth({
+      resourceUrl: resource,
+      device: true,
+      scopes: ["specialists.read", "memory.read", "schedules.write"],
+      ...f,
+      devicePromptFn: () => {},
+    });
+    const start = JSON.parse(String(f.calls.find((c) => c.url.endsWith("/device/start"))?.init?.body));
+    expect(start.scope).toBe("specialists.read memory.read schedules.write");
+  });
+
   it.each(["wrong_state", "access_denied", "expired_token", "redirect"] as const)(
     "fails safely for %s",
     async (mode) => {

@@ -643,7 +643,7 @@ export function createSpecialistsDemoMcpServer(options?: {
   const server = new McpServer(
     {
       name: "agenticos-specialists-demo",
-      version: options?.version ?? "1.3.0",
+      version: options?.version ?? "1.4.0",
     },
     {
       instructions: DEMO_MCP_INSTRUCTIONS,

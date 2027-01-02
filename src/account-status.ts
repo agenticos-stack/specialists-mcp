@@ -79,7 +79,7 @@ export async function diagnoseRole(options: {
       params: {
         protocolVersion: "2025-03-26",
         capabilities: {},
-        clientInfo: { name: "agenticos-specialists-cli", version: "1.3.0" },
+        clientInfo: { name: "agenticos-specialists-cli", version: "1.4.0" },
       },
     });
     if (init.status === 401 || init.status === 403)

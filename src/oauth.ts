@@ -212,6 +212,13 @@ export async function fetchAuthorizationServerMetadata(
   return (await res.json()) as AuthorizationServerMetadata;
 }
 
+export class LoopbackAuthorizationTimeoutError extends Error {
+  constructor() {
+    super("Authorization timed out. Retry login.");
+    this.name = "LoopbackAuthorizationTimeoutError";
+  }
+}
+
 async function waitForLoopbackCallback(): Promise<{
   redirectUri: string;
   waitForCode: Promise<{ code: string; state: string | null }>;
@@ -484,7 +491,7 @@ export async function loginSpecialistsMcpOAuth(options: {
         ({ code, state: returnedState } = await Promise.race([
           loopback!.waitForCode,
           new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error("Authorization timed out. Retry login.")), 600_000);
+            timer = setTimeout(() => reject(new LoopbackAuthorizationTimeoutError()), 600_000);
           }),
         ]));
       } finally {
