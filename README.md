@@ -140,7 +140,11 @@ npx -y @agenticos-stack/specialists-mcp login --role growth-os-agent --scopes sp
 AGENTICOS_API_KEY=aosk_... npx -y @agenticos-stack/specialists-mcp --role quotation
 ```
 
+For an official `login --role <slug>` in an SSH session, the CLI automatically uses device login and prints the verification instructions to stderr. Approve on a browser you trust after checking the account and specialist; never share the code. Use `--loopback` to explicitly select the local browser callback instead, or `--device` to choose device login manually. Local terminals retain the loopback default. Custom `--url`, Hub and `--author` logins are never switched automatically. If a loopback callback times out, the CLI suggests a device command for eligible roles; reapply any explicit `--scopes` on retry. Both flows request the same scopes, and memory and schedules remain opt-in.
+
 Role login automatically checks `get_account_status` without running a task. `status --role` or `diagnose --role` checks readiness again and shows suggested starter prompts. If the specialist is not hired or the account is not ready, follow the returned next step in AgenticOS Chat. A free hire does **not** mean model calls are free: runs use chat credits. Nothing runs automatically. Logging out removes local credentials but does not stop schedules; manage or pause them separately.
+
+After tool discovery, the bridge can recover interrupted `ask` and `run_task` calls on compatible single-specialist servers. It reuses the original idempotency key once if the receipt is lost and checks `get_run_status` for an accepted run. Keep the same connection and inputs when recovering a request. A new key means a new billable request. Cancelling a client request stops recovery; it does not undo work the server has already accepted.
 
 Or configure in `mcp.json` (omit `env` after running `login --role quotation` to use saved OAuth credentials):
 
@@ -215,7 +219,7 @@ Default consumer and Hub logins request only `specialists.read` and `specialists
 
 ```bash
 agenticos-specialists-mcp --demo                                        # Zero-signup HK sandbox (4-layer Skills) over stdio
-agenticos-specialists-mcp login [--author | --role <id> | --url <url>] [--device] [--scopes <list>]
+agenticos-specialists-mcp login [--author | --role <id> | --url <url>] [--device | --loopback] [--scopes <list>]
                                                                         # OAuth 2.1 + PKCE browser login
 agenticos-specialists-mcp status [--author | --role <id> | --url <url>] # Inspect credentials and role readiness
 agenticos-specialists-mcp diagnose --role <id>                         # Check readiness without running a task

@@ -5,10 +5,12 @@ import {
   DEFAULT_API_KEY_ENV,
   loadStoredCredentials,
   loginSpecialistsMcpOAuth,
+  LoopbackAuthorizationTimeoutError,
   refreshStoredAccessToken,
   removeStoredCredential,
   resolveAuth,
 } from "./oauth.js";
+import type { StoredOAuthCredential } from "./oauth.js";
 import { startSpecialistsMcpDemoStdio, startSpecialistsMcpRemoteStdio } from "./stdio.js";
 import { diagnoseRole } from "./account-status.js";
 
@@ -26,7 +28,7 @@ function readPackageVersion(): string {
   } catch {
     // Fall back when bundled without package.json.
   }
-  return "1.3.0";
+  return "1.4.0";
 }
 
 export const PACKAGE_VERSION = readPackageVersion();
@@ -38,6 +40,7 @@ export type CliOptions = {
   demo: boolean;
   author: boolean;
   device: boolean;
+  loopback: boolean;
   scopes?: string[] | undefined;
   role?: string | undefined;
   url: string;
@@ -76,6 +79,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
   let demo = false;
   let author = false;
   let device = false;
+  let loopback = false;
   let scopes: string[] | undefined;
   let role: string | undefined;
   let explicitUrlValue: string | undefined;
@@ -91,6 +95,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     if (arg === "--demo") demo = true;
     else if (arg === "--author") author = true;
     else if (arg === "--device") device = true;
+    else if (arg === "--loopback") loopback = true;
     else if (arg === "--help" || arg === "-h") help = true;
     else if (arg === "--version" || arg === "-v") version = true;
     else if (arg === "--scopes" && argv[i + 1]) {
@@ -116,6 +121,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     demo,
     author,
     device,
+    loopback,
     ...(scopes && scopes.length > 0 ? { scopes } : {}),
     ...(role !== undefined ? { role } : {}),
     url: resolveRemoteMcpUrl({ url: explicitUrlValue, role, author }),
@@ -125,13 +131,33 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
   };
 }
 
+/** Only SSH session indicators trigger automatic device authorization. */
+export function shouldUseDeviceLogin(opts: CliOptions, env: NodeJS.ProcessEnv): boolean {
+  if (opts.device) return true;
+  return Boolean(
+    !opts.loopback && opts.command === "login" && !opts.author && !opts.explicitUrl &&
+    opts.role && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(opts.role) &&
+    (env.SSH_CONNECTION?.trim() || env.SSH_CLIENT?.trim() || env.SSH_TTY?.trim())
+  );
+}
+
+export function loginErrorForCli(error: unknown, opts: CliOptions): unknown {
+  if (error instanceof LoopbackAuthorizationTimeoutError && opts.role && !opts.author &&
+      !opts.explicitUrl && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(opts.role)) {
+    return new Error(
+      `Authorization timed out. For a browser on another device, run: npx -y @agenticos-stack/specialists-mcp login --role ${opts.role} --device${opts.scopes ? "\nReapply your original --scopes when retrying." : ""}`,
+    );
+  }
+  return error;
+}
+
 export function cliHelpText(): string {
   return [
     "agenticos-specialists-mcp — Official AgenticOS Specialists MCP Server & CLI",
     "",
     "Usage:",
     "  agenticos-specialists-mcp --demo                                        Run local no-signup HK sandbox over stdio",
-    "  agenticos-specialists-mcp login [--author | --role <id> | --url <u>] [--device] [--scopes <list>]",
+    "  agenticos-specialists-mcp login [--author | --role <id> | --url <u>] [--device | --loopback] [--scopes <list>]",
     "                                                                          Authenticate via OAuth 2.1 + PKCE",
     "  agenticos-specialists-mcp status [--author | --role <id> | --url <u>]   Inspect auth and role readiness",
     "  agenticos-specialists-mcp diagnose --role <id>                          Check role readiness (no run)",
@@ -145,7 +171,8 @@ export function cliHelpText(): string {
     "  --demo                    Start the in-memory HK specialists sandbox with 4-layer Skills over MCP (no token required)",
     `  --author                  Target the dedicated Specialist Authoring endpoint (${DEFAULT_SPECIALISTS_AUTHOR_MCP_URL}) and request specialists.author.* scopes`,
     "  --scopes <list>           Exact OAuth scopes; add memory.read/memory.write or schedules.read/schedules.write explicitly",
-    "  --device                  Login --role using a browser on another device (official roles only)",
+    "  --device                  Login --role using a browser on another device (official roles only; automatic over SSH)",
+    "  --loopback                Explicitly use browser loopback login, including over SSH",
     "                            Consumer defaults: specialists.read,specialists.run. Runs use chat credits.",
     `  --role <roleId>           Target single specialist (${DEFAULT_SPECIALISTS_ROLE_BASE_URL}/<roleId>) via OAuth 2.1 or API key`,
     `  --url <url>               Remote Streamable HTTP endpoint override (default: ${DEFAULT_SPECIALISTS_MCP_URL})`,
@@ -169,6 +196,12 @@ async function main(): Promise<void> {
       `--author targets the dedicated Authoring endpoint (${DEFAULT_SPECIALISTS_AUTHOR_MCP_URL}) and cannot be combined with single-specialist --role endpoints.`,
     );
   }
+  if (opts.device && opts.loopback) {
+    throw new Error("--device and --loopback cannot be combined.");
+  }
+  if (opts.loopback && opts.command !== "login") {
+    throw new Error("--loopback requires login.");
+  }
   if (opts.device && (opts.command !== "login" || !opts.role || opts.author || opts.explicitUrl)) {
     throw new Error(
       "--device requires login --role <slug> and cannot be combined with --url or --author.",
@@ -183,13 +216,22 @@ async function main(): Promise<void> {
         `Unset ${DEFAULT_API_KEY_ENV} in this terminal before signing in to a specialist. This prevents running tasks on the wrong account.`,
       );
     }
-    const stored = await loginSpecialistsMcpOAuth({
-      resourceUrl: opts.url,
-      scopes: opts.scopes,
-      includeAuthorScopes: opts.author,
-      device: opts.device,
-    });
-    process.stdout.write(
+    const device = shouldUseDeviceLogin(opts, process.env);
+    if (device && !opts.device) {
+      process.stderr.write("SSH session detected; using device login for this official role. Use --loopback to choose browser loopback instead.\n");
+    }
+    let stored: StoredOAuthCredential;
+    try {
+      stored = await loginSpecialistsMcpOAuth({
+        resourceUrl: opts.url,
+        scopes: opts.scopes,
+        includeAuthorScopes: opts.author,
+        device,
+      });
+    } catch (error) {
+      throw loginErrorForCli(error, opts);
+    }
+    process.stderr.write(
       `Authenticated to ${stored.resourceUrl} (scopes: ${stored.scope ?? "granted"}).\n`,
     );
     if (opts.role) {

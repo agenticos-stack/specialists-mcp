@@ -10,8 +10,10 @@ import {
   DEFAULT_SPECIALISTS_MCP_URL,
   parseCliArgs,
   resolveRemoteMcpUrl,
+  shouldUseDeviceLogin,
+  loginErrorForCli,
 } from "./cli.js";
-import { DEFAULT_API_KEY_ENV, resolveAuth } from "./oauth.js";
+import { DEFAULT_API_KEY_ENV, LoopbackAuthorizationTimeoutError, resolveAuth } from "./oauth.js";
 import { startSpecialistsMcpRemoteStdio } from "./stdio.js";
 
 const execFileAsync = promisify(execFile);
@@ -24,6 +26,35 @@ afterEach(() => {
 });
 
 describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge", () => {
+  it("selects device login only for eligible SSH roles unless explicitly chosen", () => {
+    const ssh = { SSH_CONNECTION: "192.0.2.1 123 192.0.2.2 22" };
+    const login = (...args: string[]) => parseCliArgs(["login", ...args]);
+    expect(shouldUseDeviceLogin(login("--role", "growth-os-agent"), ssh)).toBe(true);
+    expect(shouldUseDeviceLogin(login("--role", "growth-os-agent"), { SSH_TTY: "/dev/pts/1" })).toBe(true);
+    expect(shouldUseDeviceLogin(login("--role", "growth-os-agent"), { SSH_CLIENT: "peer" })).toBe(true);
+    expect(shouldUseDeviceLogin(login("--role", "growth-os-agent"), {})).toBe(false);
+    expect(shouldUseDeviceLogin(login("--role", "growth-os-agent"), { SSH_CONNECTION: " " })).toBe(false);
+    expect(shouldUseDeviceLogin(login("--role", "growth-os-agent", "--loopback"), ssh)).toBe(false);
+    expect(shouldUseDeviceLogin(login("--role", "growth-os-agent", "--device"), {})).toBe(true);
+    expect(shouldUseDeviceLogin(login("--role", "growth-os-agent", "--url", "https://example.com"), ssh)).toBe(false);
+    expect(shouldUseDeviceLogin(login("--author"), ssh)).toBe(false);
+    expect(shouldUseDeviceLogin(login(), ssh)).toBe(false);
+    expect(shouldUseDeviceLogin(login("--role", "bad slug"), ssh)).toBe(false);
+    expect(shouldUseDeviceLogin(parseCliArgs(["status", "--role", "growth-os-agent"]), ssh)).toBe(false);
+  });
+
+  it("suggests a manual device retry only for an eligible loopback timeout", () => {
+    const timeout = new LoopbackAuthorizationTimeoutError();
+    const opts = parseCliArgs(["login", "--role", "growth-os-agent", "--scopes", "specialists.read,memory.read"]);
+    const message = (loginErrorForCli(timeout, opts) as Error).message;
+    expect(message).toContain("login --role growth-os-agent --device");
+    expect(message).toContain("Reapply your original --scopes");
+    const other = new Error("network failure");
+    expect(loginErrorForCli(other, opts)).toBe(other);
+    expect(loginErrorForCli(timeout, parseCliArgs(["login", "--url", "https://example.com"]))).toBe(timeout);
+    expect(loginErrorForCli(timeout, parseCliArgs(["login", "--author"]))).toBe(timeout);
+  });
+
   it("parses commands, --demo, --role, and --url flags", () => {
     expect(parseCliArgs(["--demo"])).toMatchObject({
       command: "serve",
