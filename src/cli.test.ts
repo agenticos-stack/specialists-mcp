@@ -69,9 +69,7 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
       author: true,
       url: DEFAULT_SPECIALISTS_AUTHOR_MCP_URL,
     });
-    expect(
-      parseCliArgs(["login", "--author", "--url", DEFAULT_SPECIALISTS_MCP_URL]),
-    ).toMatchObject({
+    expect(parseCliArgs(["login", "--author", "--url", DEFAULT_SPECIALISTS_MCP_URL])).toMatchObject({
       command: "login",
       author: true,
       url: DEFAULT_SPECIALISTS_MCP_URL,
@@ -102,18 +100,22 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
         "specialists.author.test",
       ],
     });
-    expect(
-      parseCliArgs(["--role", "quotation", "--url=https://custom.example/mcp"]),
-    ).toMatchObject({
+    expect(parseCliArgs(["--role", "quotation", "--url=https://custom.example/mcp"])).toMatchObject({
       role: "quotation",
       url: "https://custom.example/mcp",
       explicitUrl: true,
     });
+    expect(parseCliArgs(["login", "--role", "growth-os-agent", "--device"])).toMatchObject({
+      command: "login",
+      role: "growth-os-agent",
+      device: true,
+    });
+    expect(parseCliArgs(["diagnose", "--role", "growth-os-agent"])).toMatchObject({
+      command: "diagnose",
+    });
     expect(parseCliArgs(["status"])).toMatchObject({ command: "status" });
     expect(parseCliArgs(["logout"])).toMatchObject({ command: "logout" });
-    expect(resolveRemoteMcpUrl({ role: "sales ops" })).toBe(
-      "https://mcp.agenticos.hk/r/sales%20ops",
-    );
+    expect(resolveRemoteMcpUrl({ role: "sales ops" })).toBe("https://mcp.agenticos.hk/r/sales%20ops");
     expect(resolveRemoteMcpUrl({ author: true })).toBe("https://mcp.agenticos.hk/author");
     expect(resolveRemoteMcpUrl({ author: true, url: "https://mcp.agenticos.hk/specialists" })).toBe(
       "https://mcp.agenticos.hk/specialists",
@@ -203,12 +205,7 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
 
   it("reports status without leaking AGENTICOS_API_KEY and runs via symlinked bin wrapper", async () => {
     process.env[DEFAULT_API_KEY_ENV] = "aosk_secret_should_not_print";
-    const { stdout: statusOut } = await execFileAsync("node", [
-      DIST_CLI,
-      "status",
-      "--role",
-      "quotation",
-    ]);
+    const { stdout: statusOut } = await execFileAsync("node", [DIST_CLI, "status"]);
     expect(statusOut).not.toContain("aosk_secret_should_not_print");
     const statusJson = JSON.parse(statusOut) as {
       resourceUrl: string;
@@ -216,8 +213,8 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
       apiKeyConfigured: boolean;
     };
     expect(statusJson).toMatchObject({
-      resourceUrl: "https://mcp.agenticos.hk/r/quotation",
-      role: "quotation",
+      resourceUrl: "https://mcp.agenticos.hk/specialists",
+      role: null,
       apiKeyConfigured: true,
     });
 
@@ -229,14 +226,16 @@ describe("CLI parsing, --role + AGENTICOS_API_KEY resolution, and stdio bridge",
       expect(helpOut).toContain("agenticos-specialists-mcp");
       expect(helpOut).toContain("--demo");
       const { stdout: verOut } = await execFileAsync("node", [linkPath, "--version"]);
-      const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+      const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+        version: string;
+      };
       expect(verOut.trim()).toBe(pkg.version);
       await expect(
         execFileAsync("node", [linkPath, "login", "--author", "--role", "quotation"]),
       ).rejects.toThrow(/dedicated Authoring endpoint/);
-      await expect(
-        execFileAsync("node", [linkPath, "--author", "--role", "quotation"]),
-      ).rejects.toThrow(/dedicated Authoring endpoint/);
+      await expect(execFileAsync("node", [linkPath, "--author", "--role", "quotation"])).rejects.toThrow(
+        /dedicated Authoring endpoint/,
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -12,12 +12,7 @@ import { dirname, join } from "node:path";
  * when a public client registers `refresh_token` and the member ticks
  * `allow_refresh` on the consent screen.
  */
-export const DEFAULT_SPECIALISTS_SCOPES = [
-  "specialists.read",
-  "specialists.run",
-  "memory.read",
-  "memory.write",
-] as const;
+export const DEFAULT_SPECIALISTS_SCOPES = ["specialists.read", "specialists.run"] as const;
 
 /**
  * Opt-in authoring scopes for creating, validating, testing, and previewing
@@ -107,14 +102,13 @@ export function resolveRequestedSpecialistsScopes(options: {
   if (options.explicitScopes && options.explicitScopes.length > 0) {
     return filterScopesWithoutOfflineAccess(options.explicitScopes);
   }
-  const base = options.discoveredScopes ?? DEFAULT_SPECIALISTS_SCOPES;
   if (options.includeAuthorScopes) {
-    return filterScopesWithoutOfflineAccess([...base, ...SPECIALIST_AUTHOR_SCOPES]);
+    return filterScopesWithoutOfflineAccess([
+      ...(options.discoveredScopes ?? DEFAULT_SPECIALISTS_SCOPES),
+      ...SPECIALIST_AUTHOR_SCOPES,
+    ]);
   }
-  const consumerOnly = filterScopesWithoutOfflineAccess(base).filter(
-    (scope) => !isSpecialistAuthorScope(scope),
-  );
-  return consumerOnly.length > 0 ? consumerOnly : [...DEFAULT_SPECIALISTS_SCOPES];
+  return [...DEFAULT_SPECIALISTS_SCOPES];
 }
 
 export function generatePkcePair(): { verifier: string; challenge: string; method: "S256" } {
@@ -213,9 +207,7 @@ export async function fetchAuthorizationServerMetadata(
     headers: { accept: "application/json" },
   });
   if (!res.ok) {
-    throw new Error(
-      `Failed to fetch authorization server metadata from ${base} (HTTP ${res.status})`,
-    );
+    throw new Error(`Failed to fetch authorization server metadata from ${base} (HTTP ${res.status})`);
   }
   return (await res.json()) as AuthorizationServerMetadata;
 }
@@ -288,13 +280,43 @@ export async function loginSpecialistsMcpOAuth(options: {
   credentialPath?: string | undefined;
   fetchFn?: typeof fetch | undefined;
   openUrlFn?: ((url: string) => void) | undefined;
+  device?: boolean | undefined;
+  devicePromptFn?: ((verificationUri: string, userCode: string) => void) | undefined;
 }): Promise<StoredOAuthCredential> {
-  const fetchFn = options.fetchFn ?? fetch;
+  if (options.device) {
+    const resource = new URL(options.resourceUrl);
+    if (
+      resource.origin !== "https://mcp.agenticos.hk" ||
+      !/^\/r\/[a-z0-9][a-z0-9_-]{0,79}$/.test(resource.pathname) ||
+      resource.href !== resource.origin + resource.pathname
+    ) {
+      throw new Error(
+        "Device login is available only for official single-role resources. Use login --role <slug> --device.",
+      );
+    }
+  }
+  const baseFetch = options.fetchFn ?? fetch;
+  const fetchFn: typeof fetch = (input, init) =>
+    baseFetch(input, {
+      ...init,
+      signal: init?.signal ?? AbortSignal.timeout(15_000),
+    });
   const resourceMeta = await discoverProtectedResourceMetadata(options.resourceUrl, fetchFn);
   const authServer = resourceMeta.authorization_servers[0]!;
   const asMeta = await fetchAuthorizationServerMetadata(authServer, fetchFn);
 
-  const loopback = await waitForLoopbackCallback();
+  const origin = new URL(asMeta.authorization_endpoint).origin;
+  if (
+    options.device &&
+    (origin !== "https://api-v2.agenticos.hk" ||
+      [asMeta.token_endpoint, asMeta.registration_endpoint, asMeta.issuer].some(
+        (url) => !url || new URL(url).origin !== origin,
+      ))
+  ) {
+    throw new Error("Device login requires the official AgenticOS authorization server.");
+  }
+  const loopback = options.device ? undefined : await waitForLoopbackCallback();
+  const redirectUri = loopback?.redirectUri ?? `${origin}/v2/marketplace-oauth/device/callback`;
   try {
     let clientId = "agenticos-specialists-mcp-cli";
     if (asMeta.registration_endpoint) {
@@ -303,7 +325,7 @@ export async function loginSpecialistsMcpOAuth(options: {
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({
           client_name: "AgenticOS Specialists MCP CLI",
-          redirect_uris: [loopback.redirectUri],
+          redirect_uris: [redirectUri],
           grant_types: ["authorization_code", "refresh_token"],
           response_types: ["code"],
           token_endpoint_auth_method: "none",
@@ -325,27 +347,150 @@ export async function loginSpecialistsMcpOAuth(options: {
       includeAuthorScopes: options.includeAuthorScopes,
     });
 
-    const authUrl = new URL(asMeta.authorization_endpoint);
-    authUrl.searchParams.set("response_type", "code");
-    authUrl.searchParams.set("client_id", clientId);
-    authUrl.searchParams.set("redirect_uri", loopback.redirectUri);
-    authUrl.searchParams.set("code_challenge", pkce.challenge);
-    authUrl.searchParams.set("code_challenge_method", pkce.method);
-    authUrl.searchParams.set("state", state);
-    authUrl.searchParams.set("resource", options.resourceUrl);
-    if (scopes.length > 0) {
-      authUrl.searchParams.set("scope", scopes.join(" "));
-    }
-
-    if (options.openUrlFn) {
-      options.openUrlFn(authUrl.toString());
-    } else {
-      process.stderr.write(
-        `\nOpen this URL in your browser to authorize AgenticOS Specialists MCP:\n\n  ${authUrl.toString()}\n\nWaiting for callback on ${loopback.redirectUri} ...\n`,
+    let code: string;
+    let returnedState: string | null;
+    if (options.device) {
+      const postDevice = async (path: string, body: object, timeoutMs: number) => {
+        try {
+          return await fetchFn(`${origin}/v2/marketplace-oauth/device/${path}`, {
+            method: "POST",
+            redirect: "error",
+            signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
+            headers: { "content-type": "application/json", accept: "application/json" },
+            body: JSON.stringify(body),
+          });
+        } catch {
+          throw new Error(
+            "Device authorization request failed or timed out. Retry login --role <slug> --device.",
+          );
+        }
+      };
+      const start = await postDevice(
+        "start",
+        {
+          client_id: clientId,
+          resource: options.resourceUrl,
+          scope: scopes.join(" "),
+          code_challenge: pkce.challenge,
+          state,
+        },
+        15_000,
       );
-    }
+      if (!start.ok)
+        throw new Error(`Device authorization could not start (HTTP ${start.status}). Retry login.`);
+      let device: {
+        device_code?: string;
+        user_code?: string;
+        verification_uri?: string;
+        expires_in?: number;
+        interval?: number;
+      };
+      try {
+        device = (await start.json()) as typeof device;
+      } catch {
+        throw new Error("Invalid device authorization response. Retry login.");
+      }
+      if (
+        !device.device_code ||
+        !device.user_code ||
+        !device.verification_uri ||
+        !Number.isFinite(device.expires_in) ||
+        device.expires_in! <= 0 ||
+        !Number.isFinite(device.interval) ||
+        device.interval! <= 0
+      ) {
+        throw new Error("Invalid device authorization response. Retry login.");
+      }
+      let verification: URL;
+      try {
+        verification = new URL(device.verification_uri);
+      } catch {
+        throw new Error("Invalid device verification URL. Retry login.");
+      }
+      if (
+        verification.origin !== origin ||
+        verification.pathname !== "/v2/marketplace-oauth/device/verify" ||
+        verification.username ||
+        verification.password ||
+        device.verification_uri.includes(device.device_code) ||
+        device.user_code.includes(device.device_code)
+      ) {
+        throw new Error("Invalid device verification URL. Retry login.");
+      }
+      if (options.devicePromptFn) options.devicePromptFn(device.verification_uri, device.user_code);
+      else
+        process.stderr.write(
+          `Open ${device.verification_uri}\nEnter code: ${device.user_code}\nDo not share this code. Check the specialist and account before approving.\n`,
+        );
+      const deadline = Date.now() + Math.min(device.expires_in!, 600) * 1000;
+      let interval = device.interval! * 1000;
+      let result: { code: string; state: string | null } | undefined;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(interval, Math.max(0, deadline - Date.now()))),
+        );
+        if (Date.now() >= deadline) break;
+        const response = await postDevice(
+          "poll",
+          { device_code: device.device_code },
+          Math.min(15_000, deadline - Date.now()),
+        );
+        let body: { error?: string; code?: string; state?: string };
+        try {
+          body = (await response.json()) as typeof body;
+        } catch {
+          throw new Error("Invalid device authorization response. Retry login.");
+        }
+        if (response.ok && body.code && typeof body.state === "string") {
+          result = { code: body.code, state: body.state };
+          break;
+        }
+        if (response.status === 400 && body.error === "authorization_pending") continue;
+        if (response.status === 400 && body.error === "slow_down") {
+          interval += 5000;
+          continue;
+        }
+        if (body.error === "access_denied")
+          throw new Error("Device authorization was denied. Retry login to approve access.");
+        if (body.error === "expired_token")
+          throw new Error("Device authorization expired. Retry login for a new code.");
+        throw new Error("Device authorization failed. Retry login for a new code.");
+      }
+      if (!result) throw new Error("Device authorization expired. Retry login for a new code.");
+      ({ code, state: returnedState } = result);
+    } else {
+      const authUrl = new URL(asMeta.authorization_endpoint);
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("client_id", clientId);
+      authUrl.searchParams.set("redirect_uri", redirectUri);
+      authUrl.searchParams.set("code_challenge", pkce.challenge);
+      authUrl.searchParams.set("code_challenge_method", pkce.method);
+      authUrl.searchParams.set("state", state);
+      authUrl.searchParams.set("resource", options.resourceUrl);
+      if (scopes.length > 0) {
+        authUrl.searchParams.set("scope", scopes.join(" "));
+      }
 
-    const { code, state: returnedState } = await loopback.waitForCode;
+      if (options.openUrlFn) {
+        options.openUrlFn(authUrl.toString());
+      } else {
+        process.stderr.write(
+          `\nOpen this URL in your browser to authorize AgenticOS Specialists MCP:\n\n  ${authUrl.toString()}\n\nWaiting for callback on ${redirectUri} ...\n`,
+        );
+      }
+
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        ({ code, state: returnedState } = await Promise.race([
+          loopback!.waitForCode,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("Authorization timed out. Retry login.")), 600_000);
+          }),
+        ]));
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
     if (returnedState !== state) {
       throw new Error("OAuth state mismatch");
     }
@@ -359,7 +504,7 @@ export async function loginSpecialistsMcpOAuth(options: {
       body: new URLSearchParams({
         grant_type: "authorization_code",
         code,
-        redirect_uri: loopback.redirectUri,
+        redirect_uri: redirectUri,
         client_id: clientId,
         code_verifier: pkce.verifier,
         resource: options.resourceUrl,
@@ -389,7 +534,7 @@ export async function loginSpecialistsMcpOAuth(options: {
     saveStoredCredential(stored, options.credentialPath);
     return stored;
   } finally {
-    loopback.close();
+    loopback?.close();
   }
 }
 
@@ -456,14 +601,22 @@ export async function resolveAuth(options: {
 }): Promise<ResolvedAuth | undefined> {
   const envName = options.apiKeyEnvVar ?? DEFAULT_API_KEY_ENV;
   const envToken = process.env[envName]?.trim();
-  if (envToken) return { token: envToken, source: "api_key" };
-
   const storePath = options.credentialPath ?? defaultCredentialStorePath();
+  if (envToken) {
+    if (
+      new URL(options.resourceUrl).pathname.startsWith("/r/") &&
+      loadStoredCredentials(storePath)[options.resourceUrl]
+    ) {
+      throw new Error(
+        `Two accounts may be configured. Unset ${envName} to use your saved specialist login, or log out of this role first to use the key.`,
+      );
+    }
+    return { token: envToken, source: "api_key" };
+  }
   const stored = loadStoredCredentials(storePath)[options.resourceUrl];
   if (!stored) return undefined;
 
-  const expiringSoon =
-    stored.expiresAtMs !== undefined && Date.now() >= stored.expiresAtMs - 60_000;
+  const expiringSoon = stored.expiresAtMs !== undefined && Date.now() >= stored.expiresAtMs - 60_000;
   if (!expiringSoon) return { token: stored.accessToken, source: "oauth" };
 
   const refreshed = await refreshStoredAccessToken({

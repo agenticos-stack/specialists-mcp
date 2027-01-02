@@ -122,14 +122,25 @@ Add a remote MCP server in your Grok connector settings pointing to:
 
 Single-specialist endpoints (`https://mcp.agenticos.hk/r/<roleId>`) support **both** interactive OAuth 2.1 + PKCE (recommended for personal clients and capability-rich specialists such as Linked WhatsApp) and headless `AGENTICOS_API_KEY` (`aosk_...`) tokens for CI/automations:
 
+Use one account at a time. If a role has a saved login and `AGENTICOS_API_KEY` is set, the bridge stops rather than guessing which account to charge. Unset the variable for OAuth, or `logout --role <roleId>` before using the key. Logging out does not cancel scheduled runs.
+
 ```bash
-# Interactive OAuth 2.1 + PKCE login scoped to one specialist (/r/quotation)
-npx -y @agenticos-stack/specialists-mcp login --role quotation
-npx -y @agenticos-stack/specialists-mcp --role quotation
+# Interactive OAuth 2.1 + PKCE login scoped to Growth OS
+npx -y @agenticos-stack/specialists-mcp login --role growth-os-agent
+npx -y @agenticos-stack/specialists-mcp status --role growth-os-agent
+npx -y @agenticos-stack/specialists-mcp --role growth-os-agent
+
+# Authorize on another device (official single-role resources only)
+npx -y @agenticos-stack/specialists-mcp login --role growth-os-agent --device
+
+# Opt in to memory and schedules; --scopes replaces the entire default list
+npx -y @agenticos-stack/specialists-mcp login --role growth-os-agent --scopes specialists.read,specialists.run,memory.read,memory.write,schedules.read,schedules.write
 
 # Headless / CI mode with a role-scoped aosk_... API key
 AGENTICOS_API_KEY=aosk_... npx -y @agenticos-stack/specialists-mcp --role quotation
 ```
+
+Role login automatically checks `get_account_status` without running a task. `status --role` or `diagnose --role` checks readiness again and shows suggested starter prompts. If the specialist is not hired or the account is not ready, follow the returned next step in AgenticOS Chat. A free hire does **not** mean model calls are free: runs use chat credits. Nothing runs automatically. Logging out removes local credentials but does not stop schedules; manage or pause them separately.
 
 Or configure in `mcp.json` (omit `env` after running `login --role quotation` to use saved OAuth credentials):
 
@@ -183,10 +194,10 @@ AgenticOS Specialists MCP uses **OAuth 2.1 + PKCE (`S256`)** with RFC 9728 prote
 | --- | --- | --- |
 | `specialists.read` | Consumer (default) | List specialists, inspect skills (`list_skills`, `get_skill`), and check run status. |
 | `specialists.run` | Consumer (default) | Run specialist tasks (`call_specialist`, `ask`, `run_task`) and activate HK$0 `free_hire` specialists. |
-| `memory.read` | Consumer (default) | Recall persistent Tier 2 memories for a specialist. |
-| `memory.write` | Consumer (default) | Store or delete persistent Tier 2 memories. |
-| `schedules.read` | Consumer (default) | List reminders and recurring runs across authorized specialists. |
-| `schedules.write` | Consumer (default) | Create, pause, resume, edit, or delete schedules. |
+| `memory.read` | Consumer (opt-in) | Recall persistent Tier 2 memories for a specialist. |
+| `memory.write` | Consumer (opt-in) | Store or delete persistent Tier 2 memories. |
+| `schedules.read` | Consumer (opt-in) | List reminders and recurring runs across authorized specialists. |
+| `schedules.write` | Consumer (opt-in) | Create, pause, resume, edit, or delete schedules. |
 | `wallet.read` | Hub & `/r/<roleId>` | Inspect hired roles, `purchased_tokens` vs `promo_tokens` balances, and token packs (`get_account_status`). |
 | `billing.checkout` | Hub & `/r/<roleId>` | Generate Stripe Checkout top-up links (`create_topup_checkout_link`; zero silent charging). |
 | `specialists.functions.read` | Hub & `/r/<roleId>` | Discover `mcpExpose: true` bundled specialist functions (`list_specialist_functions`). |
@@ -196,7 +207,7 @@ AgenticOS Specialists MCP uses **OAuth 2.1 + PKCE (`S256`)** with RFC 9728 prote
 | `specialists.author.write` | Authoring (`/author`, `--author`) | Create/update drafts, upsert skills (`upsert_specialist_skill`), functions, templates, `miniApp`, `storage` (`set_specialist_storage`), and preview links (all mutations require confirmation). |
 | `specialists.author.test` | Authoring (`/author`, `--author`) | Execute bundled functions (`test_specialist_function`), run trainer proposals (`train_specialist`), and run regression evals (`evaluate_specialist`) or draft calls (`call_specialist(draft: true)`). |
 
-Default consumer logins (`agenticos-specialists-mcp login`) stay least-privilege and omit `specialists.author.*`. Use `login --author` to authenticate directly against `https://mcp.agenticos.hk/author`, or `--scopes <list>` to override the exact scope list.
+Default consumer and Hub logins request only `specialists.read` and `specialists.run`. Use `login --author` to authenticate directly against `https://mcp.agenticos.hk/author`, or `--scopes <list>` to override the exact scope list.
 
 ---
 
@@ -204,9 +215,10 @@ Default consumer logins (`agenticos-specialists-mcp login`) stay least-privilege
 
 ```bash
 agenticos-specialists-mcp --demo                                        # Zero-signup HK sandbox (4-layer Skills) over stdio
-agenticos-specialists-mcp login [--author | --role <id> | --url <url>] [--scopes <list>]
+agenticos-specialists-mcp login [--author | --role <id> | --url <url>] [--device] [--scopes <list>]
                                                                         # OAuth 2.1 + PKCE browser login
-agenticos-specialists-mcp status [--author | --role <id> | --url <url>] # Inspect saved OAuth / API-key status
+agenticos-specialists-mcp status [--author | --role <id> | --url <url>] # Inspect credentials and role readiness
+agenticos-specialists-mcp diagnose --role <id>                         # Check readiness without running a task
 agenticos-specialists-mcp logout [--author | --role <id> | --url <url>] # Remove saved OAuth credentials
 agenticos-specialists-mcp [--author | --role <id> | --url <url>]        # Bridge stdio JSON-RPC to remote HTTP
 ```

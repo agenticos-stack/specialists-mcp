@@ -172,6 +172,32 @@ describe("OAuth 2.1 PKCE, RFC 9728 discovery, and mcp_rt_ renewal", () => {
     expect(statSync(storePath).mode & 0o777).toBe(0o600);
   });
 
+  it("never silently switches a connected role to the account behind an environment key", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "specialist-accounts-"));
+    tempDirs.push(dir);
+    const credentialPath = join(dir, "credentials.json");
+    const resourceUrl = "https://mcp.agenticos.hk/r/growth-os-agent";
+    process.env[DEFAULT_API_KEY_ENV] = "aosk_test_other_account";
+    for (const expiresAtMs of [Date.now() + 900_000, Date.now() - 1]) {
+      saveStoredCredential(
+        {
+          resourceUrl,
+          expiresAtMs,
+          authorizationServer: "https://api.example.test",
+          tokenEndpoint: "https://api.example.test/token",
+          clientId: "cli",
+          accessToken: "user-login",
+        },
+        credentialPath,
+      );
+      await expect(resolveAuth({ resourceUrl, credentialPath })).rejects.toThrow(
+        "Unset AGENTICOS_API_KEY",
+      );
+    }
+    removeStoredCredential(resourceUrl, credentialPath);
+    expect(await resolveAuth({ resourceUrl, credentialPath })).toMatchObject({ source: "api_key" });
+  });
+
   it("rotates mcp_rt_ refresh tokens before expiry and supports explicit refresh", async () => {
     delete process.env[DEFAULT_API_KEY_ENV];
     const dir = mkdtempSync(join(tmpdir(), "spec-mcp-cred-"));
@@ -234,12 +260,7 @@ describe("OAuth 2.1 PKCE, RFC 9728 discovery, and mcp_rt_ renewal", () => {
   });
 
   it("keeps default consumer logins free of specialists.author.* and opts in cleanly via includeAuthorScopes or explicit scopes", async () => {
-    expect(DEFAULT_SPECIALISTS_SCOPES).toEqual([
-      "specialists.read",
-      "specialists.run",
-      "memory.read",
-      "memory.write",
-    ]);
+    expect(DEFAULT_SPECIALISTS_SCOPES).toEqual(["specialists.read", "specialists.run"]);
     expect(SPECIALIST_AUTHOR_SCOPES).toEqual([
       "specialists.author.read",
       "specialists.author.write",
@@ -262,10 +283,6 @@ describe("OAuth 2.1 PKCE, RFC 9728 discovery, and mcp_rt_ renewal", () => {
     expect(resolveRequestedSpecialistsScopes({ discoveredScopes: discovered })).toEqual([
       "specialists.read",
       "specialists.run",
-      "memory.read",
-      "memory.write",
-      "schedules.read",
-      "schedules.write",
     ]);
     expect(
       resolveRequestedSpecialistsScopes({
@@ -335,10 +352,10 @@ describe("OAuth 2.1 PKCE, RFC 9728 discovery, and mcp_rt_ renewal", () => {
         );
       }
       if (url === "https://api.example.test/oauth/token") {
-        return new Response(
-          JSON.stringify({ access_token: "at_optin", expires_in: 900 }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
+        return new Response(JSON.stringify({ access_token: "at_optin", expires_in: 900 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
       }
       throw new Error(`Unexpected fetch URL: ${url}`);
     };
@@ -478,16 +495,10 @@ describe("OAuth 2.1 PKCE, RFC 9728 discovery, and mcp_rt_ renewal", () => {
       openUrlFn: autoCallback,
     });
     expect(roleStored.resourceUrl).toBe("https://mcp.example.test/r/quotation");
-    expect(seenAuthUrls[0]?.searchParams.get("resource")).toBe(
-      "https://mcp.example.test/r/quotation",
-    );
+    expect(seenAuthUrls[0]?.searchParams.get("resource")).toBe("https://mcp.example.test/r/quotation");
     expect((seenAuthUrls[0]?.searchParams.get("scope") ?? "").split(" ")).toEqual([
       "specialists.read",
       "specialists.run",
-      "memory.read",
-      "memory.write",
-      "wallet.read",
-      "billing.checkout",
     ]);
 
     const authorStored = await loginSpecialistsMcpOAuth({
